@@ -54,8 +54,8 @@
 }
 
 /* Hover / keyboard focus: the lid swings open, holds, then shuts — looping with a
-   short beat closed. Opening animation only; the bin spits objects on click, not
-   hover (those live in the scene, see .hs-tobj in home.css). */
+   short beat closed. On the home scene the bin is scenery (nothing to click), so
+   this is the whole of its behaviour there. */
 .trashbin:hover .trashbin-lid,
 .trashbin:focus-visible .trashbin-lid {
   animation: tb-lid-open 1.8s ease-in-out infinite;

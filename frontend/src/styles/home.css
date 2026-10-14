@@ -5,24 +5,95 @@
    (`container-type: inline-size`); its inner bits use `cqw` (1cqw = 1% of the
    group's width) so the group scales as one piece. */
 
-/* The scene is a full-width "stage" in normal flow. Until the window's aspect passes
-   --stage-ar it is exactly the viewport (width × 100vh) — identical to a normal window,
-   no scroll. Past that aspect (too wide / short) the box's height (100vw / --stage-ar)
-   grows TALLER than the viewport, so the whole desk scales with width as one piece and
-   the page simply SCROLLS to reach the lower part — instead of the title overrunning
-   the character. `container-type: size` lets the top-level groups be placed in cqw/cqh;
-   below the threshold cqh == vh, above it everything scales with width together. */
+/* The home is one screen and one screen only — it never scrolls. Home.jsx puts this
+   class on <body> while the scene is mounted (and takes it off again on the way out, so
+   every other page keeps its normal scrolling). Belt and braces with the .home-scene
+   rules below: the stage is exactly the viewport, and anything the composition throws
+   past the edge is cropped rather than scrolled to. */
+body.home-scene-body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* .home-scene is just the window: a white box exactly the size of the viewport, which
+   clips whatever the composition pushes past the edge. All the geometry lives on
+   .hs-stage inside it. */
 .home-scene {
-  --stage-ar: 1.9; /* aspect at which it switches from "= the viewport" to "fill width + scroll" */
   position: relative;
   width: 100%;
-  height: max(100vh, calc(100vw / var(--stage-ar))); /* = viewport, else taller (page scrolls) */
-  container-type: size;
+  height: 100dvh;
   background: #ffffff;
   overflow: hidden;
-  z-index: 1;
+  /* No z-index on purpose: as a stacking context this would trap the hand's front
+     layer (.hs-stage--front) under the crumple overlay CrumpleNote portals onto <body>. */
   color: #141414;
 }
+
+/* The stage — one box of one fixed shape, scaled to the window and centred in it.
+   Every piece of the desk is placed in cqw/cqh of THIS, so the whole composition is a
+   single rigid picture: change the window and it changes size, never shape.
+
+   That is the point of it. Sizes were always in cqw, but vertical positions were in cqh
+   of the window, so the two axes answered to different rulers — squaring the window off
+   stretched the vertical gaps while everything else stayed put, and the hand drifted
+   away from the memos it is reaching for. One container, both axes, no drift.
+
+   --stage-ar is the shape the layout was tuned at (a 14" MacBook Pro, full-screen
+   browser): at that aspect the scene is exactly as tuned at /?edit. At any other aspect
+   the stage FILLS the window and the overflow is cropped, rather than shrinking to fit
+   and leaving a moat of white:
+
+   - Wider/shorter than the stage: it takes the full width and the top and bottom are
+     cut, centred on the profile polaroid (--focus-y is the polaroid's centre as a share
+     of the stage height). Clamped so the stage never pulls away from the top or bottom
+     edge — on a mildly wide window the cut simply comes off whichever side it can.
+   - Narrower/taller than the stage: it takes the full height and the sides are cut, all
+     the way down to the phone breakpoint. Near square that loses the start of the title
+     and the sticky memos — a deliberate choice over shrinking the desk with white above
+     and below. --crop-x weights the cut toward the left, which has a little more margin
+     than the memos on the right.
+
+   Below the phone breakpoint none of this applies; see the media query at the bottom.
+
+   No overflow rule here on purpose. The sheet is far bigger than the stage and bleeds
+   off every side; .home-scene clips it at the window. */
+.hs-stage {
+  --stage-ar: 1.8;      /* the window shape the layout in data/homeScene.js was tuned at */
+  --crop-x: 0.6;        /* share of a side crop taken from the left */
+  --focus-y: 0.56;      /* a top/bottom crop centres on this height (the profile polaroid) */
+  /* Size and offsets in viewport units (the window is exactly the viewport here), so
+     the offsets can be worked out from the size. The stage always covers the window,
+     so both offsets are crops (zero or negative). */
+  --stage-w: max(100vw, calc(100dvh * var(--stage-ar)));
+  --stage-h: calc(var(--stage-w) / var(--stage-ar));
+  position: absolute;
+  left: calc((100vw - var(--stage-w)) * var(--crop-x));
+  top: clamp(calc(100dvh - var(--stage-h)), calc(50dvh - var(--stage-h) * var(--focus-y)), 0px);
+  width: var(--stage-w);
+  height: var(--stage-h);
+  container-type: size;
+}
+
+/* The front layer: same box as the stage (it shares .hs-stage), stacked above the
+   crumple overlay (.cn, z-index 30) so the hand stays in front of the paper it grabs.
+   Pointer-transparent; the hand inside re-enables its own hit area. */
+.hs-stage--front {
+  z-index: 31;
+  pointer-events: none;
+}
+.hs-stage--front .hs-hand:not(.hs-hand--animated) { pointer-events: auto; }
+
+/* The landing point for the ball the animated hand carries off (Home.jsx). */
+.hs-ball-rest {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Phone only — the character screen and its scroll cue. Off on the desk. */
+.hs-hero,
+.hs-scroll-cue { display: none; }
 
 /* Section wrappers group the desk into full-screen scroll-snap "screens" in phone mode
    (see the media query below). On desktop they're inert — display:contents generates no
@@ -30,43 +101,37 @@
    to .home-scene exactly as before. */
 .hs-section { display: contents; }
 
-/* ---------- Title ---------- */
+/* ---------- Title ----------
+   Written on the paper now, so it is placed in cqw of the notes group (inline, like
+   .hs-notes-text) and rides the sheet's rotation. It sits inside .hs-notes-inner, which
+   means it is part of what CrumpleNote rasterises — the title crumples away with the
+   page, which is the point. */
 .hs-title {
   position: absolute;
-  left: var(--x);
-  top: var(--y);
   margin: 0;
+  transform-origin: left top;
   font-family: var(--font-signature);
   font-weight: 400;
-  font-size: var(--font);
   line-height: 1;
   letter-spacing: 0.01em;
   white-space: nowrap;
+  /* The signature face is a hairline script, and the notebook's blue rules run straight
+     through it. Instead of dropping the rules: thicken the ink a touch with a stroke,
+     and lay a paper-white halo behind the letters so the rules break around them like
+     ink written over the lines would. */
+  color: #0d0d0d;
+  -webkit-text-stroke: 0.014em currentColor;
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 0.05em #fff,
+    0 0 0.12em rgba(255, 255, 255, 0.9),
+    0 0 0.25em rgba(255, 255, 255, 0.6);
 }
 
-/* ---------- Character (sketch monitor + eyes + caption) ---------- */
-.hs-character {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  transform: translate(-50%, -50%);
-  width: var(--w);
-  container-type: inline-size;
-  cursor: pointer; /* reads as clickable (not wired yet) */
-  /* back-out easing overshoots then settles: "bigger, then back a bit" */
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-/* Hover pop (not in the editor, where the character is being dragged). */
-.home-scene:not(.editing) .hs-character:hover {
-  transform: translate(-50%, -50%) scale(1.06);
-}
-
-.hs-frame {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
+/* ---------- Character ----------
+   The sketched monitor, its googly eyes and the caption live in
+   components/HomeCharacter.jsx + styles/home-character.css. The desk no longer shows
+   them; they are the first screen of the phone home (.hs-hero, phone block below). */
 /* Discourage lifting the individual artwork/title: no iOS long-press "Save Image"
    callout, no drag ghost, and no text selection on the title. Right-click is blocked
    in Home.jsx (onContextMenu). */
@@ -78,67 +143,6 @@
   -webkit-user-drag: none;
 }
 
-/* "coming soon" note that pops above the character on hover. */
-.hs-coming-soon {
-  position: absolute;
-  left: 50%;
-  bottom: 103%;
-  transform: translate(-50%, 8px);
-  font-family: var(--font-nav);
-  font-size: 11cqw;
-  line-height: 1;
-  color: #141414;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease, transform 0.25s ease;
-}
-.home-scene:not(.editing) .hs-character:hover .hs-coming-soon {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hs-character { transition: none; }
-  .home-scene:not(.editing) .hs-character:hover {
-    transform: translate(-50%, -50%); /* no scale */
-  }
-  .hs-coming-soon { transition: opacity 0.2s ease; }
-}
-
-/* Eyes are positioned inline (in cqw) from data/homeScene.js so they scale with
-   the character. `.googly-eye` already sets position:absolute. */
-
-/* Caption — its own element (not inside the character) so its distance from the
-   character is freely adjustable. */
-.hs-caption {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  transform: translate(-50%, -50%);
-  margin: 0;
-  white-space: nowrap;
-  font-family: var(--font-slab);
-  font-size: var(--font);
-  letter-spacing: 0.01em;
-}
-/* Desktop shows "ask me about rachel !"; the mobile media query swaps in "coming soon". */
-.hs-caption-soon { display: none; }
-
-/* Subtle "more below" hint: a soft gradient fade along the bottom of the hero screen,
-   with an ambient wide double-chevron drifting down over it (drawn in ::after, phone only).
-   Shown only in the phone layout (see the media query). */
-.hs-scroll-cue { display: none; }
-
-/* gentle bob for the chevron — barely there, just enough to read as "scrollable" */
-@keyframes hs-cue-bob {
-  0%, 100% { transform: translateX(-50%) translateY(0);   opacity: 0.5; }
-  50%      { transform: translateX(-50%) translateY(4px); opacity: 0.78; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hs-scroll-cue::after { animation: none; }
-}
-
 /* ---------- First-load entrance ----------
    The desk pieces fade in in a gentle sequence when the home mounts, so landing feels
    smooth instead of snapping in all at once. Opacity only, so each piece keeps its own
@@ -146,25 +150,25 @@
    motion. (Replays on any home mount — e.g. navigating back to it.) */
 @keyframes hs-enter { from { opacity: 0; } to { opacity: 1; } }
 
-.home-scene:not(.editing) .hs-title,
-.home-scene:not(.editing) .hs-character,
 .home-scene:not(.editing) .hs-notes,
-.home-scene:not(.editing) .hs-caption,
-.home-scene:not(.editing) .hs-trash {
+.home-scene:not(.editing) .hs-sticky-slot,
+.home-scene:not(.editing) .hs-hand {
   animation: hs-enter 0.7s ease-out both;
 }
-.home-scene:not(.editing) .hs-title     { animation-delay: 0.04s; }
-.home-scene:not(.editing) .hs-character { animation-delay: 0.16s; }
-.home-scene:not(.editing) .hs-notes     { animation-delay: 0.28s; }
-.home-scene:not(.editing) .hs-caption   { animation-delay: 0.40s; }
-.home-scene:not(.editing) .hs-trash     { animation-delay: 0.50s; }
+.home-scene:not(.editing) .hs-notes       { animation-delay: 0.04s; }
+.home-scene:not(.editing) .hs-sticky-slot { animation-delay: 0.22s; }
+.home-scene:not(.editing) .hs-hand        { animation-delay: 0.36s; }
+
+@keyframes hs-cue-bob {
+  0%, 100% { transform: translateX(-50%) translateY(0);   opacity: 0.5; }
+  50%      { transform: translateX(-50%) translateY(4px); opacity: 0.78; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .home-scene .hs-title,
-  .home-scene .hs-character,
+  .hs-scroll-cue::after { animation: none; }
   .home-scene .hs-notes,
-  .home-scene .hs-caption,
-  .home-scene .hs-trash { animation: none; }
+  .home-scene .hs-sticky-slot,
+  .home-scene .hs-hand { animation: none; }
 }
 
 /* ---------- Notes: paper+polaroid background with overlaid text ---------- */
@@ -176,15 +180,34 @@
   width: var(--w);
   container-type: inline-size;
 }
+/* Everything printed on the paper lives in this inner box. Same geometry as
+   .hs-notes (width 100%, height driven by the paper image, and the positioned
+   ancestor for the cqw-placed children), but with none of the group's
+   translate/rotate — CrumpleNote rasterises THIS, so the snapshot comes out
+   square instead of tilted. Clicking it crumples the note. */
+.hs-notes-inner {
+  position: relative;
+  width: 100%;
+  cursor: pointer;
+}
+.home-scene.editing .hs-notes-inner { cursor: default; }
+
+/* While the note is a ball (or in flight) the DOM copy steps aside. `visibility`,
+   not `display` — it must keep occupying layout so the 3D sheet knows where to
+   land when it comes back. Only the paper itself hides: the nav strips are siblings
+   of .hs-notes-inner precisely so they stay put while the note is balled up. */
+.hs-notes.is-crumpled .hs-notes-inner,
+.hs-notes.is-crumpled .hs-notes-hint { visibility: hidden; }
+
 .hs-notes-bg {
   display: block;
   width: 100%;
   height: auto;
 }
 
-/* The intro text (transparent SVG) sits over the paper. Its own box so the
-   HCITechLab link can be placed as a % of the text; left/top/width/rotate come
-   inline from data/homeScene.js (placeable in the /?edit layout tool). */
+/* The intro paragraphs (transparent SVGs) sit over the paper — one box each, so they
+   place independently and the HCITechLab link can be a % of the paragraph it is in.
+   left/top/width/rotate come inline from data/homeScene.js (placeable at /?edit). */
 .hs-notes-text {
   position: absolute;
   transform-origin: left top;
@@ -196,13 +219,16 @@
 }
 
 /* Transparent hotspot over the "HCITechLab" word — a soft static underline hints
-   it's a link; a black one sweeps in left→right on hover. (ideas/about-text.) */
+   it's a link; a black one sweeps in left→right on hover. (ideas/about-text.)
+   Percentages of PARAGRAPH 1's box, measured off the artwork: on its first line the
+   word runs 53.2%–76.1% across (that upper figure includes the comma, so the box stops
+   short of it) and the line band is 4.5%–36.4% down. */
 .hcitechlab-link {
   position: absolute;
-  top: 14%;
-  left: 21%;
-  width: 24%;
-  height: 9%;
+  top: 5%;
+  left: 53.2%;
+  width: 21.3%;
+  height: 31%;
   cursor: pointer;
   border-bottom: 2px solid rgba(0, 0, 0, 0.28);
   transition: transform 0.25s ease, border-color 0.25s ease;
@@ -330,143 +356,172 @@
 
 .home-scene.editing .hs-cv { pointer-events: auto; }
 
-/* ---------- Trashbin doodle ---------- */
-.hs-trash {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
-  width: var(--w);
-  height: auto;
-  transition: transform 0.2s ease;
-}
-/* Same clickable lift as the nav objects / CV (on top of the lid-open animation). */
-.home-scene:not(.editing) .hs-trash:hover,
-.home-scene:not(.editing) .hs-trash:focus-visible {
-  transform: translate(-50%, -50%) translateY(-3px) rotate(var(--rot, 0deg));
-}
+/* ---------- Nav stickies (Projects / Publications / misc) ----------
+   Sticky memos stuck to the paper. They live in .hs-notes and are placed in cqw of it
+   (like .hs-cv), so they ride the sheet on resize — but they are siblings of
+   .hs-notes-inner, so they paint in front of everything written on it and are not part
+   of what CrumpleNote rasterises. The memo artwork and label live in sticky-nav.css.
 
-/* Nav-button objects (Publications / Projects / Misc). They live inside the notes
-   group: the slot carries the cqw resting position (so it rides the paper on resize,
-   with no glide), and the inner button runs the fly-out. They start hidden *inside*
-   the bin, then fly to their spots once `.spat` is added (bin click). In `.editing`
-   they're shown statically for placement. --bin-dx/--bin-dy = the offset (in cqw of
-   the notes) from the resting spot back to the bin, computed in Home.jsx. */
-.hs-tobj-slot {
+   Split in two the way the tape strips were: the slot holds the cqw position and width
+   (no transition, so it snaps on resize instead of gliding), and the memo inside does
+   the rotating and the hover lift. Unlike the tape, the memo is fixed artwork, so the
+   slot sets the width and --font sizes the type independently — the label can never
+   stretch the paper. NB the memo must NOT be a container itself, or --font's cqw would
+   resolve against the box it is busy sizing. */
+.hs-sticky-slot {
   position: absolute;
-  /* left/top (the button's CENTRE) + width come inline in cqw, relative to .hs-notes */
-  transform: translate(-50%, -50%); /* centre on the point; no transition → snaps on resize */
-}
-.hs-tobj {
-  display: block;
-  width: 100%;                 /* the slot carries the cqw width */
-  padding: 0;
-  border: none;
-  background: none;
-  line-height: 0;
-  container-type: inline-size; /* so the label can size in cqw */
-  transform-origin: center;
-  /* Hidden state: parked in the bin — offset there, shrunk, tilted. */
-  transform: translate(var(--bin-dx, 0), var(--bin-dy, 0)) rotate(-140deg) scale(0.12);
-  opacity: 0;
-  pointer-events: none;
-  transition: transform 0.7s cubic-bezier(0.18, 0.7, 0.24, 1), opacity 0.25s ease;
-  will-change: transform, opacity;
-}
-.hs-tobj-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.22));
-  transition: transform 0.2s ease;
-}
-/* Label sits directly on the object (no background), bold TT Moons, tilted with
-   the object; a soft white halo keeps it readable over any object. */
-.hs-tobj-label {
-  position: absolute;
-  left: 50%;
-  top: 50%;
+  /* left/top (the memo's CENTRE) and width come inline in cqw, relative to .hs-notes */
   transform: translate(-50%, -50%);
-  font-family: var(--font-nav);
-  font-weight: 700;
-  font-size: 17cqw;
-  line-height: 1;
-  color: #111;
-  white-space: nowrap;
-  pointer-events: none;
-  text-shadow: 0 0 5px rgba(255, 255, 255, 0.75), 0 1px 2px rgba(255, 255, 255, 0.6);
-  transition: transform 0.2s ease;
+  z-index: 2; /* in front of the paper and everything on it */
 }
-/* Clickable affordance: lift on hover / keyboard focus (same as the CV polaroid).
-   No focus box — the lift is the indicator. */
-.hs-tobj:focus-visible { outline: none; }
-.home-scene:not(.editing) .hs-tobj:hover .hs-tobj-img,
-.home-scene:not(.editing) .hs-tobj:focus-visible .hs-tobj-img {
-  transform: translateY(-3px);
+.hs-sticky {
+  transform: rotate(var(--rot, 0deg));
+  transform-origin: center;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.home-scene:not(.editing) .hs-tobj:hover .hs-tobj-label,
-.home-scene:not(.editing) .hs-tobj:focus-visible .hs-tobj-label {
-  transform: translate(-50%, -50%) translateY(-3px);
+/* No CSS shadow here: the memos are photographs that keep their own. The white the
+   shot was taken on has been inverted back out to alpha, so the shadow is real
+   transparency and sits correctly on the lined paper. That does mean `widthCqw` sizes
+   the memo PLUS its shadow — the paper itself is ~89% of it. */
+.hs-sticky .sticky-nav-label {
+  font-size: var(--font);
+  font-weight: 400;
+  color: #141414;
+  transition: color 0.22s ease;
 }
-.home-scene.spat .hs-tobj,
-.home-scene.editing .hs-tobj {
-  transform: rotate(var(--rot, 0deg)); /* size-independent → no glide on resize */
-  opacity: 1;
+/* Peel up a touch on hover, and straighten — as if being pressed back down. */
+.home-scene:not(.editing) .hs-sticky:hover,
+.home-scene:not(.editing) .hs-sticky:focus-visible {
+  transform: rotate(0deg) translateY(-3px) scale(1.04);
 }
-/* Clickable once they've landed; shown instantly (no fly-in) while editing. */
-.home-scene.spat .hs-tobj {
-  pointer-events: auto;
-  cursor: pointer;
-}
-.home-scene.editing .hs-tobj {
-  transition: none;
-  pointer-events: auto;
-}
+.home-scene:not(.editing) .hs-sticky:hover .sticky-nav-label,
+.home-scene:not(.editing) .hs-sticky:focus-visible .sticky-nav-label { color: #000; }
+.home-scene.editing .hs-sticky { transition: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .hs-tobj {
+  .hs-sticky { transition: none; }
+  .home-scene:not(.editing) .hs-sticky:hover,
+  .home-scene:not(.editing) .hs-sticky:focus-visible {
     transform: rotate(var(--rot, 0deg));
-    transition: opacity 0.25s ease;
   }
 }
 
+/* ---------- Hand ----------
+   Scenery and control at once: it reaches in for the memos from the bottom-right, and
+   clicking it screws the note up. Placed on the STAGE (cqw/cqh), not on the paper, so
+   it keeps its corner while the sheet tilts behind it.
+
+   It grows a little under the cursor — the same tell the memos give, so the two read as
+   the same kind of thing. The scale is its own custom property because the resting
+   transform already carries the centring and the rotation, and hover must not throw
+   either away. */
+.hs-hand {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(var(--hand-scale, 1));
+  transform-origin: center;
+  z-index: 3; /* in front of the paper and the memos it reaches for */
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hs-hand img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* The crumple animation: one frame of the sprite sheet at a time, laid exactly over
+   the resting image (same cell size and framing). Home.jsx sets the frame. */
+.hs-hand-anim {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.home-scene:not(.editing) .hs-hand:not(.hs-hand--animated):hover,
+.home-scene:not(.editing) .hs-hand:not(.hs-hand--animated):focus-visible { --hand-scale: 1.06; }
+
+/* ---- The animated hand (ANIMATED_HAND in Home.jsx) ----
+   The image is the hand and forearm, shown big, so the box takes no pointer at all:
+   only .hs-hand-hit, a patch over the hand, is clickable, and hover/focus is read from
+   it. Home.jsx moves it by --hand-dx/--hand-dy (px from its resting spot) every frame
+   while it reaches, holds the ball and lets go — .is-active for all of that, which
+   also drops the hover grow and the transition so nothing lags behind the script. */
+.hs-hand--animated {
+  pointer-events: none;
+  transform: translate(-50%, -50%) translate(var(--hand-dx, 0px), var(--hand-dy, 0px))
+    rotate(var(--rot, 0deg)) scale(var(--hand-scale, 1));
+  transform-origin: 30% 35%; /* grow around the hand, not the middle of the box */
+}
+.hs-hand--animated.is-active { transition: none; --hand-scale: 1; }
+.hs-hand-hit {
+  position: absolute;
+  left: 4%;
+  top: 4%;
+  width: 62%;
+  height: 58%;
+  pointer-events: auto;
+  border-radius: 40%;
+}
+.home-scene:not(.editing) .hs-hand--animated:not(.is-active):has(.hs-hand-hit:hover),
+.home-scene:not(.editing) .hs-hand--animated:not(.is-active):focus-visible { --hand-scale: 1.06; }
+.hs-hand--animated:focus-visible { outline: none; }
+.hs-hand--animated:focus-visible .hs-hand-hit { outline: 2px solid #141414; outline-offset: 6px; }
+/* Clicking it leaves the UA's focus ring behind, which is noise on a photograph of a
+   hand; keyboard focus still needs a real one, and gets the grow as well. */
+.hs-hand:focus { outline: none; }
+.hs-hand:focus-visible { outline: 2px solid #141414; outline-offset: 6px; }
+/* Dragging it in the editor should not also animate it. */
+.home-scene.editing .hs-hand { transition: none; cursor: move; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-hand { transition: none; }
+  .home-scene:not(.editing) .hs-hand:hover,
+  .home-scene:not(.editing) .hs-hand:focus-visible { --hand-scale: 1; }
+  .home-scene:not(.editing) .hs-hand--animated:has(.hs-hand-hit:hover) { --hand-scale: 1; }
+}
+
+/* "crumple me" — the phone's tap affordance, where the hand is not on screen. Desktop
+   gets the hand's own hover instead, so it is hidden here and turned on in the phone
+   block below. */
+.hs-notes-hint { display: none; }
+
 /* ================= Responsive / mobile ================= */
-/* Portrait or narrow screens: the fixed landscape composition would collide, so
-   stack the groups vertically down a scrollable column instead. */
-@media (max-aspect-ratio: 1/1), (max-width: 760px) {
-  /* Undo the desktop "stage" sizing and make .home-scene a full-screen snap scroller:
-     each .hs-section is one screen, and a scroll gesture snaps to the next. */
+/* Phone shape — a portrait (or square) window, or a genuinely tiny one. Up to here
+   the desk just fills the window and crops (see .hs-stage); at this point the
+   landscape composition cannot be cropped any further without losing the title or the
+   nav, so the home becomes two snap screens instead: the googly-eyed character on its
+   own, then a swipe down to the paper, rearranged for a portrait screen.
+   Mirrored in Home.jsx (PHONE) and home-character.css — keep the three in step. */
+@media (max-aspect-ratio: 1/1), (max-width: 520px) {
+  /* The window becomes the snap scroller: each screen is one stop. */
   .home-scene {
-    position: relative;
-    inset: auto;
-    left: auto;
-    transform: none;
-    width: auto;
-    height: 100dvh;
-    aspect-ratio: auto;
-    container-type: normal;
     overflow-y: auto;
     overscroll-behavior-y: contain;
     scroll-snap-type: y mandatory;
     -webkit-overflow-scrolling: touch;
   }
-  /* Each screen fills the viewport and is a snap stop; the group layout (gap/padding
-     that used to be on .home-scene) lives here now. */
-  .hs-section {
-    box-sizing: border-box; /* keep min-height:100dvh INCLUDING padding = exactly one screen */
+  /* Screen 1 — the character and its caption, stacked and centred. */
+  .hs-hero {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     gap: 4vh;
-    min-height: 100dvh;
+    height: 100dvh;
     padding: 6vh 6vw;
+    box-sizing: border-box;
     scroll-snap-align: start;
     scroll-snap-stop: always;
   }
-  /* A soft gradient pinned to the bottom of the screen, hinting there's more below.
-     Fixed to the viewport (not the hero's height, which was letting it fall below the
-     fold on the first screen), and it fades out once you've scrolled onto the last
-     screen — Home.jsx toggles .past-hero on the scroller. */
+  /* A soft shade pinned to the bottom of the screen with a bobbing double chevron,
+     hinting there is more below. Fixed to the viewport, and it fades out once you are
+     on the paper — Home.jsx toggles .past-hero on the scroller. */
   .hs-scroll-cue {
     display: block;
     position: fixed;
@@ -479,7 +534,6 @@
     z-index: 5;
     transition: opacity 0.4s ease;
   }
-  /* Ambient wide double-chevron near the bottom — a faint "scroll for more" arrow. */
   .hs-scroll-cue::after {
     content: "";
     position: absolute;
@@ -494,59 +548,93 @@
     animation: hs-cue-bob 1.9s ease-in-out infinite;
   }
   .home-scene.past-hero .hs-scroll-cue { opacity: 0; }
-  /* The nav objects ride the notes (positioned in cqw), so they carry into the
-     stacked layout too and still fly out of the bin below. */
-  .hs-title,
-  .hs-character,
-  .hs-caption,
-  .hs-notes,
-  .hs-trash {
+
+  /* Screen 2 — the paper. The stage's whole job is holding one landscape composition
+     together, and the phone does not use that composition — it has its own, stacked
+     down the column below. So the stage stops being a scaled box here and simply
+     becomes one screen-high column. */
+  .hs-stage {
+    position: relative;
+    inset: auto;
+    left: auto;
+    top: auto;
+    transform: none;
+    width: auto;
+    height: 100dvh;      /* one screen — the sheet is cropped at its edges */
+    aspect-ratio: auto;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    container-type: normal;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 0 3vw;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  /* The paper carries the whole composition now — title, text, CV and memos are all
+     placed in cqw of the sheet — so the column only has to place the sheet itself, and
+     the sheet's width is what sets the size of every word on it. Fitting it to the
+     viewport would therefore shrink the intro text to ~130px wide and make it
+     unreadable, so it BLEEDS instead, the way it does on the desk: wider than the
+     phone, clipped either side, tilted a little less so less of it is wasted off-screen.
+
+     NB this is a stopgap, not a phone composition. The memos sit at ~70–78cqw of the
+     sheet, which at this width lands them hard against the right edge; a real portrait
+     layout wants its own positions for them. */
+  .hs-notes {
     position: relative;
     left: auto;
     top: auto;
     right: auto;
     margin: 0 auto;
+    transform: rotate(-5deg);
+    width: min(200vw, 900px);
   }
-  /* .hs-cv now lives inside .hs-notes (positioned in cqw), so it rides along with
-     the paper here too — no separate stacked-column rule needed. */
-  .hs-title {
-    transform: none;
-    font-size: clamp(40px, 15vw, 96px);
-    align-self: flex-start;
-  }
-  .hs-character {
-    transform: none;
-    width: min(62vw, 300px);
-  }
-  .hs-caption {
-    transform: none;
-    font-size: clamp(16px, 5vw, 22px);
-  }
-  /* Phone layout: touch makes :hover sticky, so rather than popping the "coming soon"
-     bubble above the character (dropped here), the LOWER caption carries it — it reads
-     "ask me about rachel !" by default and swaps to "coming soon" while the character
-     is tapped. */
-  .hs-coming-soon { display: none; }
-  .home-scene:not(.editing) .hs-character:hover ~ .hs-caption .hs-caption-ask { display: none; }
-  .home-scene:not(.editing) .hs-character:hover ~ .hs-caption .hs-caption-soon { display: inline; }
-  .hs-notes {
-    transform: none;
-    width: min(94vw, 620px);
-  }
-  .hs-trash {
-    transform: rotate(-3deg);
-    width: min(20vw, 90px);
-    align-self: flex-end;
-  }
-  /* Touch taps trigger :hover, but the desktop hover transforms assume the centered
-     (translate(-50%,-50%)) desktop layout — in this stacked column that would jump the
-     element by half its size on tap. Pin hover to the resting transform so it stays put
-     (the lid-open / eyes still animate; only the position lift is dropped). */
-  .home-scene:not(.editing) .hs-character:hover {
-    transform: none;
-  }
-  .home-scene:not(.editing) .hs-trash:hover,
-  .home-scene:not(.editing) .hs-trash:focus-visible {
-    transform: rotate(-3deg);
+  /* ---- The phone composition ----
+     Everything below is a SECOND arrangement of the same pieces, and it is the only
+     part of the scene whose positions do not come from data/homeScene.js. That is
+     forced: the desk composition is landscape — the memos sit at ~70cqw across a sheet
+     that is now wider than the phone — so on a portrait screen they would simply be
+     off the right-hand edge, and the nav with them. The sheet's own aspect (1.28:1) is
+     landscape too, which is why it bleeds rather than fits: fitting it would put the
+     intro text at ~130px wide and make it unreadable.
+
+     So: the sheet hangs off the right, and the pieces are rearranged down the slice of
+     it that is actually on screen — memos top-left, CV beside them, then the title, the
+     intro and the contact line. The editor at /?edit only writes the desktop numbers,
+     so this block is tuned here by hand. */
+  .hs-sticky-slot { width: 20.9cqw !important; } /* memo + its shadow; the paper is ~96% of it */
+  .hs-sticky-slot--1 { left: 13cqw !important; top: 4cqw !important; }
+  .hs-sticky-slot--2 { left: 19cqw !important; top: 10cqw !important; }
+  .hs-sticky-slot--3 { left: 25cqw !important; top: 16cqw !important; }
+  .hs-sticky .sticky-nav-label { font-size: 2.6cqw; }
+
+  .hs-cv       { left: 37cqw !important; top: 6cqw  !important; width: 12cqw !important; }
+  .hs-title    { left: 3cqw  !important; top: 32cqw !important; font-size: 5.5cqw !important; }
+  .hs-notes-text--1 { left: 4cqw !important; top: 42cqw !important; width: 34cqw !important; }
+  .hs-notes-text--2 { left: 6cqw !important; top: 50cqw !important; width: 34cqw !important; }
+  .hs-contact  { left: 5cqw  !important; top: 64cqw !important; width: 34cqw !important; }
+
+  /* The hand is a desktop flourish — at phone width it would cover half the sheet. It
+     is also the crumple control, so with it gone the paper takes the tap back (see
+     Home.jsx) and this is the affordance for it. */
+  .hs-hand,
+  .hs-stage--front { display: none; }
+  .hs-notes-hint {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 101%;
+    transform: translate(-50%, 0);
+    font-family: var(--font-nav);
+    font-style: italic;
+    font-size: 3.4cqw;
+    line-height: 1;
+    color: #141414;
+    opacity: 0.5;
+    white-space: nowrap;
+    pointer-events: none;
   }
 }

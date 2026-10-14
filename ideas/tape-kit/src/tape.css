@@ -1,0 +1,17 @@
+/* Plumbing for TapeLink — the artwork layer only. Where a strip sits, how big it
+   is and what its label looks like are the page's business (see home.css). */
+
+.tape-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  line-height: 0;
+}
+
+.tape-layer .tape-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible; /* the drop shadow paints outside the viewBox */
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" width="1920" height="1080">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#617496"></stop>
+      <stop offset="6.67%" stop-color="#64799e"></stop>
+      <stop offset="13.33%" stop-color="#6980a8"></stop>
+      <stop offset="20%" stop-color="#7089b2"></stop>
+      <stop offset="26.67%" stop-color="#7692ba"></stop>
+      <stop offset="33.33%" stop-color="#7d98c1"></stop>
+      <stop offset="40%" stop-color="#809dc5"></stop>
+      <stop offset="46.67%" stop-color="#82a0c8"></stop>
+      <stop offset="53.33%" stop-color="#89a4ce"></stop>
+      <stop offset="60%" stop-color="#8da8d2"></stop>
+      <stop offset="66.67%" stop-color="#8ca7d2"></stop>
+      <stop offset="73.33%" stop-color="#8ca7d2"></stop>
+      <stop offset="80%" stop-color="#89a7d1"></stop>
+      <stop offset="86.67%" stop-color="#89a7d1"></stop>
+      <stop offset="93.33%" stop-color="#88a6d0"></stop>
+      <stop offset="100%" stop-color="#88a5d2"></stop>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"></rect>
+</svg>

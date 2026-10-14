@@ -12,14 +12,15 @@ import '../styles/trashbin.css'
        animation only — no objects)
      • active (press) → the lid flips fully open
 
-   Clicking spits objects out of the bin; those objects are separate scene
-   elements owned by Home (so their landing spots are editable), not part of this
-   component. */
+   Without an `onClick` it renders as a plain <div>, not a button: on the home
+   scene the bin is scenery (it's where the crumpled note lands), and a button
+   that does nothing would still take keyboard focus and announce itself as
+   actionable. The hover animation is CSS, so it works either way. */
 
 /**
  * @param {number|string} [size]  width (px number or any CSS length). Omit to size via CSS/class.
- * @param {() => void} [onClick]   click handler (spits the objects)
- * @param {string} [label]         accessible label for the button (default "Trash")
+ * @param {() => void} [onClick]   click handler. Omit for a decorative (non-focusable) bin.
+ * @param {string} [label]         accessible label, used only when it's a button (default "Trash")
  * @param {string} [className]     extra classes
  * @param {object} [style]         extra inline styles (merged after width)
  */
@@ -31,20 +32,21 @@ const TrashBin = forwardRef(function TrashBin(
     ...(size != null ? { width: typeof size === 'number' ? `${size}px` : size } : null),
     ...style,
   }
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <button
+    <Tag
       ref={ref}
-      type="button"
       className={`trashbin ${className}`}
       style={mergedStyle}
-      onClick={onClick}
-      aria-label={label}
+      {...(onClick
+        ? { type: 'button', onClick, 'aria-label': label }
+        : { 'aria-hidden': 'true' })}
       {...rest}
     >
       {/* body sizes the box; lid overlays it and does the moving */}
       <img className="trashbin-body" src="/images/trashbin/trashbin-body.png" alt="" draggable="false" />
       <img className="trashbin-lid" src="/images/trashbin/trashbin-lid.png" alt="" draggable="false" />
-    </button>
+    </Tag>
   )
 })
 

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coming Soon — font options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Italianno&family=Parisienne&family=Dancing+Script:wght@400;600&family=Sacramento&family=Caveat:wght@400;600&family=Homemade+Apple&family=Petit+Formal+Script&family=Mrs+Saint+Delafield&family=Tangerine:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family:"Benedict"; src:url("/fonts/Benedict-Regular.otf") format("opentype"); }
+  body { margin:0; background:#fff; font-family:system-ui, sans-serif; color:#222; }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 24px 60px; }
+  h1 { font-size:18px; font-weight:600; margin:0 0 4px; }
+  p.note { margin:0 0 24px; color:#777; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:22px 26px; }
+  figure { margin:0; }
+  .box { position:relative; aspect-ratio:146.6/91.2; background:#f0f2f5; container-type:inline-size; }
+  .box .frame { position:absolute; inset:0; width:100%; height:100%; }
+  .soon {
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:#b4b4b4; line-height:1; letter-spacing:.01em; transform:rotate(-4deg);
+  }
+  .soon i { font-style: normal; white-space: nowrap; }
+  figcaption { margin-top:7px; font-size:12px; color:#666; font-family:ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>“Coming Soon” placeholder — font options</h1>
+  <p class="note">Same gray box, same size/tilt/color as the real page. Number 1 is what is on the site right now. Tell me which number you want.</p>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+const FONTS = [
+  ["Benedict",            "1 \u2014 Benedict (current, site wordmark)"],
+  ["Great Vibes",         "2 \u2014 Great Vibes (formal copperplate)"],
+  ["Italianno",           "3 \u2014 Italianno (thin, elegant)"],
+  ["Mrs Saint Delafield", "4 \u2014 Mrs Saint Delafield (fine pen)"],
+  ["Parisienne",          "5 \u2014 Parisienne (light script)"],
+  ["Tangerine",           "6 \u2014 Tangerine (classic calligraphy)"],
+  ["Petit Formal Script", "7 \u2014 Petit Formal Script"],
+  ["Dancing Script",      "8 \u2014 Dancing Script (casual, bouncy)"],
+  ["Sacramento",          "9 \u2014 Sacramento (monoline signature)"],
+  ["Caveat",              "10 \u2014 Caveat (pencil handwriting)"],
+  ["Homemade Apple",      "11 \u2014 Homemade Apple (real pen)"],
+];
+document.getElementById("grid").innerHTML = FONTS.map(([f, label]) => `
+  <figure>
+    <div class="box">
+      <span class="soon" data-font="${f}" style="font-family:'${f}', cursive;"><i>Coming Soon</i></span>
+      <img class="frame" src="assets/frame.png" alt="">
+    </div>
+    <figcaption>${label}</figcaption>
+  </figure>`).join("");
+
+/* every face has a different natural width, so fit each one to the same share
+   of the box — otherwise the comparison is about metrics, not about the hand */
+function fit() {
+  document.querySelectorAll(".soon").forEach(el => {
+    const boxW = el.parentElement.clientWidth;
+    el.style.fontSize = "100px";
+    const w = el.firstElementChild.getBoundingClientRect().width;
+    el.style.fontSize = Math.min(100 * (boxW * 0.78) / w, boxW * 0.26) + "px";
+  });
+}
+document.fonts.ready.then(fit);
+addEventListener("resize", fit);
+</script>
+</body>
+</html>
