@@ -1,0 +1,82 @@
+{
+  "title": {
+    "leftCqw": 16.927,
+    "topCqw": 19.43,
+    "size": 100,
+    "rot": 0,
+    "color": "#1f2f6e"
+  },
+  "notes": {
+    "leftCqw": 48,
+    "topCqh": 49.8,
+    "widthCqw": 106.5,
+    "rot": -9
+  },
+  "notesPara1": {
+    "leftCqw": 35.871,
+    "topCqw": 32.387,
+    "widthCqw": 26.5,
+    "size": 80,
+    "lineHeight": 100,
+    "rot": 0,
+    "color": "#000000"
+  },
+  "notesPara2": {
+    "leftCqw": 35.822,
+    "topCqw": 39.797,
+    "widthCqw": 36,
+    "size": 80,
+    "lineHeight": 100,
+    "rot": 0,
+    "color": "#000000"
+  },
+  "contactText": {
+    "leftCqw": 14.095,
+    "topCqw": 53.994,
+    "widthCqw": 40,
+    "size": 60,
+    "lineHeight": 100,
+    "rot": 0,
+    "color": "#1f2f6e"
+  },
+  "cv": {
+    "leftCqw": 13.241,
+    "topCqw": 29.503,
+    "widthCqw": 23,
+    "rot": 1.5
+  },
+  "cvText": {
+    "leftCqw": 47.4,
+    "topCqw": 91.7,
+    "fontCqw": 5,
+    "rot": 0,
+    "color": "#1f2f6e"
+  },
+  "navProjects": {
+    "leftCqw": 69.804,
+    "topCqw": 30.018,
+    "size": 150,
+    "rot": 0,
+    "color": "#1f2f6e"
+  },
+  "navPublications": {
+    "leftCqw": 67.509,
+    "topCqw": 24.122,
+    "size": 150,
+    "rot": 0,
+    "color": "#1f2f6e"
+  },
+  "navMisc": {
+    "leftCqw": 72.948,
+    "topCqw": 35.812,
+    "size": 150,
+    "rot": 0,
+    "color": "#1f2f6e"
+  },
+  "hand": {
+    "leftCqw": 98.675,
+    "topCqh": 97.861,
+    "widthCqw": 37.5,
+    "rot": 0
+  }
+}

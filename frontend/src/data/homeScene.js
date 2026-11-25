@@ -1,10 +1,13 @@
+// Saved by /?edit's "Save to site" (dev server only); applied on top of BASE_LAYOUT below.
+import SITE_LAYOUT from './homeLayout.json'
+
 // Editable layout for the Home scene. The top-level groups are positioned in cqw/cqh
 // (% of the .home-scene "stage" — its width for cqw, its height for cqh). The stage is
 // exactly the viewport on normal windows, but on extreme wide/short windows it fills the
 // width and grows taller than the viewport so the bottom is cropped (like the
 // publications page) — the whole desk scales with width as one unit instead of the pieces
 // drifting apart. Nearly everything now lives INSIDE the notes group (the title, the
-// intro and contact text, the CV polaroid and the sticky-memo nav), each placed in cqw of
+// intro and contact text, the CV polaroid and the written nav), each placed in cqw of
 // the paper so the whole composition tilts and scales with it; only the notes group
 // itself and the hand are placed on the stage.
 //
@@ -12,71 +15,83 @@
 // number inputs, then either "Save" (persists to this browser via localStorage) or
 // "Copy JSON" and paste the object below to make it the committed default.
 
-export const DEFAULT_LAYOUT = {
-  // Title — now written ON the paper, so it is placed in cqw of the notes group (like
-  // notesText) and rides the paper's rotation instead of sitting square on the stage.
-  title:              { leftCqw: 14.6, topCqw: 16.7, fontCqw: 7.2, rot: 2.5 },
+// The pen colour everything written on the paper starts in (each piece can override it
+// with its own `color` in the editor).
+export const DEFAULT_INK = '#1f2f6e'
+
+// Ruled lines run every 48 paper units from y = 167 (sheet 1347 units wide = 100cqw), so
+// a top of (167 + 48k) / 13.47 cqw puts a text block exactly on rule k: 19.525, 23.088,
+// 26.652, 30.215, 33.779, 37.342, 40.906, 44.469, 48.033, 51.596, 55.160, …
+const BASE_LAYOUT = {
+  // Title — written ON the paper in your signature face (Benedict), two rules tall.
+  // Placed in cqw of the notes group; its top sits on a ruled line
+  // when placed on one. size is a percentage (100 = 97 paper units).
+  title:              { leftCqw: 14.1, topCqw: 19.525, size: 100, rot: 0, color: DEFAULT_INK },
   notes:              { leftCqw: 48, topCqh: 49.8, widthCqw: 106.5, rot: -9 },
-  // The intro, as two separately-placeable paragraphs. It used to be one export with
-  // both in it, which meant the gap between them — and the ragging of every line — was
-  // frozen into the artwork. Splitting it at least buys independent placement: each
-  // paragraph gets its own spot, width and tilt, so they can breathe apart or sit
-  // tight without going back to Canva. (Line breaks WITHIN a paragraph are still baked:
-  // the type is outlined, so there is no text to re-wrap. See ideas/about-text.)
-  // Positioned in cqw (% of the notes group's width) so they ride the paper.
-  notesPara1:         { leftCqw: 39.2, topCqw: 30.4, widthCqw: 37.5, rot: 0 },
-  notesPara2:         { leftCqw: 39.7, topCqw: 38.1, widthCqw: 36.5, rot: -0.5 },
+  // The intro, as two separately-placeable paragraphs of real text (they used to be
+  // outlined SVG artwork). widthCqw sets where the lines wrap; size (font) and lineHeight
+  // (line spacing) are percentages — at 100/100 the lines are one rule apart, so a block
+  // placed on a ruled line has every line sitting on the rules.
+  notesPara1:         { text: "I am a master's student in [HCITechLab](https://hcitech.org/), KAIST. I research and prototype new interactive systems :)", leftCqw: 37.1, topCqw: 30.215, widthCqw: 47.5, size: 100, lineHeight: 100, rot: 0, color: DEFAULT_INK },
+  notesPara2:         { text: "I like to think about how future interfaces can reshape the way we perceive and interact with the world.", leftCqw: 37.1, topCqw: 40.906, widthCqw: 47.5, size: 100, lineHeight: 100, rot: 0, color: DEFAULT_INK },
   // Contact line (LinkedIn/GitHub/Scholar/X links) below the intro, also on the paper.
-  contactText:        { leftCqw: 13.4, topCqw: 51.2, widthCqw: 28.5, rot: 0 },
+  contactText:        { text: "You can email [luxo@racheljk.me](mailto:luxo@racheljk.me), or come check out my [LinkedIn](https://www.linkedin.com/in/rachel-kim-925366323/), [GitHub](https://github.com/RachelJKim), [Google Scholar](https://scholar.google.com/citations?user=MHj2MAoAAAAJ), or [X](https://x.com/Rachel_JKim).", leftCqw: 14.1, topCqw: 51.596, widthCqw: 58, size: 100, lineHeight: 100, rot: 0, color: DEFAULT_INK },
   // Profile-picture CV link: the polaroid + its "curriculum vitae" text (grouped;
   // hover highlights the text, click opens the CV). Positioned in cqw *relative to
   // the notes group* (like notesText/contactText) so it moves and scales with the
   // paper on resize. Its own rot is on top of the notes' rotation. cvText in turn is
   // placed in cqw relative to the cv group.
-  cv:                 { leftCqw: 15, topCqw: 26.6, widthCqw: 21.5, rot: -0.5 },
-  cvText:             { leftCqw: 47.4, topCqw: 91.7, fontCqw: 5, rot: 0 },
-  // Nav — three sticky memos stuck to the paper, top-right. Positioned in cqw
-  // *relative to the notes group* (leftCqw/topCqw are the memo's CENTRE), like the CV
-  // polaroid, so they ride the paper on resize; rot is on top of the notes' rotation.
-  // They are siblings of .hs-notes-inner rather than children, so they sit in front of
-  // the paper and survive it being crumpled.
-  //
-  // The memo is fixed artwork, so unlike the tape strips it replaced the label does not
-  // set the width: widthCqw sizes the memo and fontCqw sizes the type independently.
-  // Keep the three widths equal unless you actually want one memo bigger. NB widthCqw
-  // covers the memo AND the drop shadow baked into the photograph — the paper itself is
-  // about 96% of it, so a memo renders a touch smaller than the number suggests.
-  stickyProjects:     { leftCqw: 88.9, topCqw: 24.3, widthCqw: 14.6, fontCqw: 1.7, rot: 1 },
-  stickyPublications: { leftCqw: 91.1, topCqw: 30.1, widthCqw: 14.6, fontCqw: 1.7, rot: -1.5 },
-  stickyMisc:         { leftCqw: 93, topCqw: 35.6, widthCqw: 14.6, fontCqw: 1.7, rot: 1.5 },
-  // The hand reaching in for the memos. Scenery: placed on the STAGE (cqw/cqh) rather
+  cv:                 { leftCqw: 13, topCqw: 27.8, widthCqw: 18.6, rot: -2 },
+  cvText:             { leftCqw: 47.4, topCqw: 91.7, fontCqw: 7.5, rot: 0, color: DEFAULT_INK },
+  // Nav — projects / publications / misc, each written on the paper with a hand-drawn
+  // arrow and placed on its own (like the memos were). cqw of the notes group. size is a percentage of the standard nav size (100 = 30 paper
+  // units); the baseline stays on the rule at any size.
+  navProjects:        { leftCqw: 52.2, topCqw: 23.088, size: 100, rot: 0, color: DEFAULT_INK },
+  navPublications:    { leftCqw: 61.4, topCqw: 23.088, size: 100, rot: 0, color: DEFAULT_INK },
+  navMisc:            { leftCqw: 74.2, topCqw: 23.088, size: 100, rot: 0, color: DEFAULT_INK },
+  // The hand reaching in from the corner. Scenery: placed on the STAGE (cqw/cqh) rather
   // than on the paper, so it stays anchored to the bottom-right corner of the screen
   // while the paper tilts behind it. leftCqw/topCqh are its centre.
   // The animated hand (Home.jsx, ANIMATED_HAND), at its RESTING spot. The image is the
   // hand and the start of the forearm (frames cut from a video, see ideas/hand-crumple),
   // shown big, so the box hangs well off the bottom-right: only the hand peeks in, and
   // the cut end of the arm stays off-screen wherever it travels.
-  hand:               { leftCqw: 128.7, topCqh: 147.7, widthCqw: 123.3, rot: 0 },
+  hand:               { leftCqw: 117.2, topCqh: 128.6, widthCqw: 74, rot: 0 }, // 0.6× (Nov 2026), scaled toward the bottom-right corner so the same part of it peeks in
 }
 
+/* Notes — every block of writing on the paper (the two intro paragraphs, the contact line,
+   and any added at /?edit) is a "note": its own text, position, width, size, line
+   spacing, tilt and colour. Text is plain with [label](url) links and line breaks.
+   Notes added in the editor get a key starting with NOTE_PREFIX. */
+export const BUILTIN_NOTES = ['notesPara1', 'notesPara2', 'contactText']
+export const NOTE_PREFIX = 'note_'
+export const isNoteKey = (k) => BUILTIN_NOTES.includes(k) || k.startsWith(NOTE_PREFIX)
+export const NOTE_FIELDS = ['text', 'leftCqw', 'topCqw', 'widthCqw', 'size', 'lineHeight', 'rot', 'color']
+export const fieldsFor = (k) => (isNoteKey(k) ? NOTE_FIELDS : FIELDS[k] || [])
+export const newNote = () => ({
+  text: 'New note',
+  leftCqw: 37.1, topCqw: 44.469, widthCqw: 40, size: 100, lineHeight: 100, rot: 0, color: DEFAULT_INK,
+})
+
+/* What /?edit's "Save to site" wrote (dev server only, see vite.config.js). It sits on
+   top of BASE_LAYOUT, so the file only has to hold what was changed. */
+export const DEFAULT_LAYOUT = mergeLayout(BASE_LAYOUT, SITE_LAYOUT)
+
 // Where the crumpled ball — and the fist holding it — settles after the grab, in
-// cqw/cqh of the stage. Low and to the right so the fist stays clear of the memos.
+// cqw/cqh of the stage. Low and to the right so the fist stays clear of the text.
 export const HAND_HOLD = { leftCqw: 70, topCqh: 90 }
 
 export const STATIC_HAND = { leftCqw: 86.4, topCqh: 77.1, widthCqw: 36, rot: 0 }
 
 // Human labels + which numeric fields each element exposes in the editor.
 export const FIELDS = {
-  title:     ['leftCqw', 'topCqw', 'fontCqw', 'rot'],
-  notes:     ['leftCqw', 'topCqh', 'widthCqw', 'rot'],
-  notesPara1: ['leftCqw', 'topCqw', 'widthCqw', 'rot'],
-  notesPara2: ['leftCqw', 'topCqw', 'widthCqw', 'rot'],
-  contactText: ['leftCqw', 'topCqw', 'widthCqw', 'rot'],
+  title:     ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
+  // notes: the sheet's size/tilt are fixed (notebookSheetStyle in Home.jsx), so not editable
   cv:        ['leftCqw', 'topCqw', 'widthCqw', 'rot'],
-  cvText:    ['leftCqw', 'topCqw', 'fontCqw', 'rot'],
-  stickyProjects:     ['leftCqw', 'topCqw', 'widthCqw', 'fontCqw', 'rot'],
-  stickyPublications: ['leftCqw', 'topCqw', 'widthCqw', 'fontCqw', 'rot'],
-  stickyMisc:         ['leftCqw', 'topCqw', 'widthCqw', 'fontCqw', 'rot'],
+  cvText:    ['leftCqw', 'topCqw', 'fontCqw', 'rot', 'color'],
+  navProjects:     ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
+  navPublications: ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
+  navMisc:         ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
   hand:      ['leftCqw', 'topCqh', 'widthCqw', 'rot'],
 }
 
@@ -85,7 +100,12 @@ export const FIELDS = {
    the nav is new, and the title moved onto the paper and swapped topCqh for topCqw — so
    a v1 save merged into the new defaults would half-apply and look broken. Old saves are
    simply ignored; the old desk values live in components/HomeCharacter.jsx (ARCHIVED_LAYOUT). */
-const KEY = 'homeSceneLayout.v2'
+const KEY = 'homeSceneLayout.v3'
+/* v3 (Nov 2026): the text became real ink on the notebook paper and the memos became a
+   written nav, so v2 positions for the text pieces no longer mean the same thing. A v2
+   save still donates the pieces that did not change: the polaroid and the hand. */
+const PREV_KEY = 'homeSceneLayout.v2'
+const PREV_KEEP = ['cv', 'cvText', 'hand']
 
 // The top-level groups used to be stored in vw/vh; the scene now places them in
 // stage-relative cqw/cqh. Rename any legacy keys in a saved layout (same values) so
@@ -106,9 +126,17 @@ function migrateLegacy(saved) {
   return saved
 }
 
+// Merge a saved layout over the defaults. Ordinary pieces always come from the
+// defaults (with saved values on top), but the set of NOTES is the saved one when the
+// save has any: that is how added notes survive and deleted ones stay deleted.
 function mergeLayout(base, over) {
   const out = {}
-  for (const k of Object.keys(base)) out[k] = { ...base[k], ...(over?.[k] || {}) }
+  const overNotes = over ? Object.keys(over).filter(isNoteKey) : []
+  for (const k of Object.keys(base)) {
+    if (isNoteKey(k) && overNotes.length && !overNotes.includes(k)) continue
+    out[k] = { ...base[k], ...(over?.[k] || {}) }
+  }
+  for (const k of overNotes) if (!out[k]) out[k] = { ...newNote(), ...over[k] }
   return out
 }
 
@@ -116,6 +144,8 @@ export function loadLayout() {
   try {
     const saved = migrateLegacy(JSON.parse(localStorage.getItem(KEY) || 'null'))
     if (saved) return mergeLayout(DEFAULT_LAYOUT, saved)
+    const prev = migrateLegacy(JSON.parse(localStorage.getItem(PREV_KEY) || 'null'))
+    if (prev) return mergeLayout(DEFAULT_LAYOUT, Object.fromEntries(PREV_KEEP.filter((k) => prev[k]).map((k) => [k, prev[k]])))
   } catch {
     /* ignore malformed storage */
   }

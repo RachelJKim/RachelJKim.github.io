@@ -5,73 +5,59 @@
    (`container-type: inline-size`); its inner bits use `cqw` (1cqw = 1% of the
    group's width) so the group scales as one piece. */
 
-/* The home is one screen and one screen only — it never scrolls. Home.jsx puts this
-   class on <body> while the scene is mounted (and takes it off again on the way out, so
-   every other page keeps its normal scrolling). Belt and braces with the .home-scene
-   rules below: the stage is exactly the viewport, and anything the composition throws
-   past the edge is cropped rather than scrolled to. */
+.home-scene {
+  --stage-top: max(0px, calc((100dvh - 100vw / 1.8) / 2));
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  padding-top: var(--stage-top);
+  box-sizing: border-box;
+  background: #fff;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: #141414;
+  overscroll-behavior-y: contain;
+}
+
 body.home-scene-body {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-/* .home-scene is just the window: a white box exactly the size of the viewport, which
-   clips whatever the composition pushes past the edge. All the geometry lives on
-   .hs-stage inside it. */
-.home-scene {
-  position: relative;
-  width: 100%;
-  height: 100dvh;
-  background: #ffffff;
-  overflow: hidden;
-  /* No z-index on purpose: as a stacking context this would trap the hand's front
-     layer (.hs-stage--front) under the crumple overlay CrumpleNote portals onto <body>. */
-  color: #141414;
+.home-scene a,
+.home-scene p {
+  transition-property: color, border-color, opacity, transform;
 }
 
-/* The stage — one box of one fixed shape, scaled to the window and centred in it.
-   Every piece of the desk is placed in cqw/cqh of THIS, so the whole composition is a
-   single rigid picture: change the window and it changes size, never shape.
+.home-scene section {
+  margin: 0;
+}
 
-   That is the point of it. Sizes were always in cqw, but vertical positions were in cqh
-   of the window, so the two axes answered to different rulers — squaring the window off
-   stretched the vertical gaps while everything else stayed put, and the hand drifted
-   away from the memos it is reaching for. One container, both axes, no drift.
-
-   --stage-ar is the shape the layout was tuned at (a 14" MacBook Pro, full-screen
-   browser): at that aspect the scene is exactly as tuned at /?edit. At any other aspect
-   the stage FILLS the window and the overflow is cropped, rather than shrinking to fit
-   and leaving a moat of white:
-
-   - Wider/shorter than the stage: it takes the full width and the top and bottom are
-     cut, centred on the profile polaroid (--focus-y is the polaroid's centre as a share
-     of the stage height). Clamped so the stage never pulls away from the top or bottom
-     edge — on a mildly wide window the cut simply comes off whichever side it can.
-   - Narrower/taller than the stage: it takes the full height and the sides are cut, all
-     the way down to the phone breakpoint. Near square that loses the start of the title
-     and the sticky memos — a deliberate choice over shrinking the desk with white above
-     and below. --crop-x weights the cut toward the left, which has a little more margin
-     than the memos on the right.
-
-   Below the phone breakpoint none of this applies; see the media query at the bottom.
-
-   No overflow rule here on purpose. The sheet is far bigger than the stage and bleeds
-   off every side; .home-scene clips it at the window. */
 .hs-stage {
-  --stage-ar: 1.8;      /* the window shape the layout in data/homeScene.js was tuned at */
-  --crop-x: 0.6;        /* share of a side crop taken from the left */
-  --focus-y: 0.56;      /* a top/bottom crop centres on this height (the profile polaroid) */
-  /* Size and offsets in viewport units (the window is exactly the viewport here), so
-     the offsets can be worked out from the size. The stage always covers the window,
-     so both offsets are crops (zero or negative). */
-  --stage-w: max(100vw, calc(100dvh * var(--stage-ar)));
-  --stage-h: calc(var(--stage-w) / var(--stage-ar));
-  position: absolute;
-  left: calc((100vw - var(--stage-w)) * var(--crop-x));
-  top: clamp(calc(100dvh - var(--stage-h)), calc(50dvh - var(--stage-h) * var(--focus-y)), 0px);
-  width: var(--stage-w);
-  height: var(--stage-h);
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.8;
   container-type: size;
+  overflow: clip;
+}
+
+.hs-stage--front {
+  position: absolute;
+  left: 0;
+  top: var(--stage-top);
+}
+
+/* Desktop: the stage is the whole screen and the paper fills it edge to edge
+   (notebook-home's layout — see notebookSheetStyle in Home.jsx). The backdrop is the
+   same warm grey it uses, which only shows once the sheet is crumpled away. */
+.home-scene[data-layout="desktop"] {
+  --stage-top: 0px;
+  background: #e4e0d8;
+}
+.home-scene[data-layout="desktop"] .hs-stage {
+  aspect-ratio: auto;
+  height: 100dvh;
+  min-height: 480px;
 }
 
 /* The front layer: same box as the stage (it shares .hs-stage), stacked above the
@@ -95,37 +81,50 @@ body.home-scene-body {
 .hs-hero,
 .hs-scroll-cue { display: none; }
 
-/* Section wrappers group the desk into full-screen scroll-snap "screens" in phone mode
-   (see the media query below). On desktop they're inert — display:contents generates no
-   box, so the groups still position absolutely on the stage and their cqw/cqh resolve
-   to .home-scene exactly as before. */
 .hs-section { display: contents; }
 
-/* ---------- Title ----------
-   Written on the paper now, so it is placed in cqw of the notes group (inline, like
-   .hs-notes-text) and rides the sheet's rotation. It sits inside .hs-notes-inner, which
-   means it is part of what CrumpleNote rasterises — the title crumples away with the
-   page, which is the point. */
+/* ---------- Ink: everything written on the paper ----------
+   One pen, one hand (Edu NSW ACT Foundation — the face the original notes artwork was
+   set in — with Gaegu for Hangul), laid out like notebook-home. Sizes are in paper
+   units — --u is 1/1347 of the sheet's width — and the line height is one rule (48u),
+   so wrapped lines land on the ruled lines too. Blocks are placed freely (no
+   snapping); a small top offset drops each baseline to the bottom of its line box,
+   so a block placed on a rule has its lines on the rules. Offsets come from the
+   face's metrics (ascent 1.02em, descent 0.24em): in a line box of height L, the
+   baseline sits at L/2 + 0.39 × font-size. Multiply lets the paper's creases show
+   through the ink. */
+.hs-notes-inner {
+  --u: calc(100cqw / 1347);
+  --ink: #1f2f6e;
+  --accent: #c2334d;
+}
+.hs-ink {
+  font-family: var(--font-hand);
+  color: var(--ink);
+  mix-blend-mode: multiply;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Title — the name in your signature face (Benedict), two rules tall, in the same ink.
+   Benedict's metrics (ascent 0.9em, descent 0.6em) put the baseline at 48u + 0.15 × 97u
+   in the 96u line box; the padding drops it onto the second rule down. The face is a
+   hairline script, so a thin stroke thickens the ink a touch. */
 .hs-title {
   position: absolute;
   margin: 0;
+  /* --s is the editor's size (1 = 97u); the baseline stays at the bottom of the 96u
+     line box: shift 48u − 0.15 × font-size. */
+  --s: 1;
+  margin-top: calc(var(--u) * (48 - 14.55 * var(--s)));
   transform-origin: left top;
   font-family: var(--font-signature);
   font-weight: 400;
-  line-height: 1;
+  font-size: calc(var(--u) * 97 * var(--s));
+  line-height: calc(var(--u) * 96);
   letter-spacing: 0.01em;
   white-space: nowrap;
-  /* The signature face is a hairline script, and the notebook's blue rules run straight
-     through it. Instead of dropping the rules: thicken the ink a touch with a stroke,
-     and lay a paper-white halo behind the letters so the rules break around them like
-     ink written over the lines would. */
-  color: #0d0d0d;
   -webkit-text-stroke: 0.014em currentColor;
   paint-order: stroke fill;
-  text-shadow:
-    0 0 0.05em #fff,
-    0 0 0.12em rgba(255, 255, 255, 0.9),
-    0 0 0.25em rgba(255, 255, 255, 0.6);
 }
 
 /* ---------- Character ----------
@@ -151,12 +150,10 @@ body.home-scene-body {
 @keyframes hs-enter { from { opacity: 0; } to { opacity: 1; } }
 
 .home-scene:not(.editing) .hs-notes,
-.home-scene:not(.editing) .hs-sticky-slot,
 .home-scene:not(.editing) .hs-hand {
   animation: hs-enter 0.7s ease-out both;
 }
 .home-scene:not(.editing) .hs-notes       { animation-delay: 0.04s; }
-.home-scene:not(.editing) .hs-sticky-slot { animation-delay: 0.22s; }
 .home-scene:not(.editing) .hs-hand        { animation-delay: 0.36s; }
 
 @keyframes hs-cue-bob {
@@ -167,7 +164,6 @@ body.home-scene-body {
 @media (prefers-reduced-motion: reduce) {
   .hs-scroll-cue::after { animation: none; }
   .home-scene .hs-notes,
-  .home-scene .hs-sticky-slot,
   .home-scene .hs-hand { animation: none; }
 }
 
@@ -204,104 +200,60 @@ body.home-scene-body {
   width: 100%;
   height: auto;
 }
-
-/* The intro paragraphs (transparent SVGs) sit over the paper — one box each, so they
-   place independently and the HCITechLab link can be a % of the paragraph it is in.
-   left/top/width/rotate come inline from data/homeScene.js (placeable at /?edit). */
-.hs-notes-text {
+/* Vector rules over the paper. The paper stays in flow and sets the sheet's height;
+   the lines just cover it, on the same 1347×1101 box. */
+.hs-notes-lines {
   position: absolute;
-  transform-origin: left top;
-}
-.hs-notes-textimg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
-  width: 100%;
-  height: auto;
+  pointer-events: none;
+  mix-blend-mode: multiply;
 }
 
-/* Transparent hotspot over the "HCITechLab" word — a soft static underline hints
-   it's a link; a black one sweeps in left→right on hover. (ideas/about-text.)
-   Percentages of PARAGRAPH 1's box, measured off the artwork: on its first line the
-   word runs 53.2%–76.1% across (that upper figure includes the comma, so the box stops
-   short of it) and the line band is 4.5%–36.4% down. */
-.hcitechlab-link {
+/* The intro paragraphs and the contact line — real text now, one block each, placed
+   (left/top/width/rotate) from data/homeScene.js and tunable at /?edit. */
+.hs-text {
   position: absolute;
-  top: 5%;
-  left: 53.2%;
-  width: 21.3%;
-  height: 31%;
-  cursor: pointer;
-  border-bottom: 2px solid rgba(0, 0, 0, 0.28);
-  transition: transform 0.25s ease, border-color 0.25s ease;
-}
-.hcitechlab-link::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: -2px;
-  width: 100%;
-  height: 2px;
-  background-color: #000;
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.35s ease;
-}
-.hcitechlab-link:hover,
-.hcitechlab-link:focus-visible {
-  border-bottom-color: transparent; /* hand off to the animated underline */
-  transform: translateY(-2px);
-  outline: none;
-}
-.hcitechlab-link:hover::before,
-.hcitechlab-link:focus-visible::before { transform: scaleX(1); }
-
-/* ---------- Contact line (below the intro): LinkedIn/GitHub/Scholar/X links ----
-   Same underline-sweep as .hcitechlab-link; hotspots placed over each word.
-   (ideas/about-text/contact-text.html.) */
-.hs-contact {
-  position: absolute;
+  margin: 0;
+  /* --s (size, 1 = 26u) and --lh (line spacing, 1 = one rule, 48u) come from the
+     editor. The first baseline lands at the bottom of the first line box:
+     shift L/2 − 0.39 × font-size, with L = 48u × --lh. */
+  --s: 1;
+  --lh: 1;
+  margin-top: calc(var(--u) * (24 * var(--lh) - 10.14 * var(--s)));
   transform-origin: left top;
+  font-weight: 400;
+  font-size: calc(var(--u) * 26 * var(--s));
+  line-height: calc(var(--u) * 48 * var(--lh));
 }
-.hs-contact-img {
-  display: block;
-  width: 100%;
-  height: auto;
+
+/* Links inside the writing: a faint red-pen underline says "link"; on hover it turns
+   into a wavy red-pen one, the same hover as the nav. */
+.hs-ink a {
+  color: inherit;
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-decoration-thickness: 0.05em;
+  text-underline-offset: 0.16em;
+  transition: none;
 }
-.contact-link {
-  position: absolute;
-  cursor: pointer;
-  border-bottom: 2px solid rgba(0, 0, 0, 0.28);
-  transition: transform 0.25s ease, border-color 0.25s ease;
+.hs-ink a:hover,
+.hs-ink a:focus-visible {
+  text-decoration-color: var(--accent);
+  text-decoration-style: wavy;
 }
-.contact-link::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: -2px;
-  width: 100%;
-  height: 2px;
-  background-color: #000;
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.35s ease;
+.hs-ink a:focus-visible {
+  outline: 2px dashed currentColor;
+  outline-offset: 4px;
 }
-.contact-link:hover,
-.contact-link:focus-visible {
-  border-bottom-color: transparent;
-  transform: translateY(-2px);
-  outline: none;
-}
-.contact-link:hover::before,
-.contact-link:focus-visible::before { transform: scaleX(1); }
-/* Position each hotspot over its word on the second line. */
-.link-linkedin { top: 56%; left: -1%;   width: 13%;  height: 40%; }
-.link-github   { top: 56%; left: 14.5%; width: 10%;  height: 40%; }
-.link-scholar  { top: 56%; left: 27%;   width: 22%;  height: 40%; }
-.link-x        { top: 56%; left: 50.5%; width: 4.5%; height: 40%; }
 
 /* ---------- CV: profile polaroid + "curriculum vitae" text (a link) ---------- */
 .hs-cv {
   position: absolute;         /* inside .hs-notes; left/top/width come inline in cqw */
-  transform-origin: left top; /* like .hs-notes-text / .hs-contact */
+  transform-origin: left top; /* like the text blocks */
   container-type: inline-size;
   display: block;
   cursor: pointer;
@@ -323,17 +275,16 @@ body.home-scene-body {
 .hs-cv:focus-visible .hs-cv-img { transform: translateY(-3px); }
 
 /* Text sits on the polaroid; a soft static underline hints it's a link, and a
-   black one sweeps in on hover (same treatment as .hcitechlab-link). */
+   darker one sweeps in on hover. */
 .hs-cv-text {
   position: absolute;
   transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
-  font-family: var(--font-nav);
-  font-weight: 300;
-  font-style: italic;
+  font-family: var(--font-hand);
+  font-weight: 600;
   line-height: 1.1;
-  color: #3a3a3a;
+  color: #1f2f6e;
   white-space: nowrap;
-  border-bottom: 0.08em solid rgba(0, 0, 0, 0.28);
+  border-bottom: 0.08em solid rgba(31, 47, 110, 0.3);
   padding-bottom: 0.04em;
   transition: border-color 0.25s ease;
 }
@@ -344,7 +295,7 @@ body.home-scene-body {
   bottom: -0.04em;
   width: 100%;
   height: 0.08em;
-  background-color: #111;
+  background-color: #c2334d;
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 0.35s ease;
@@ -356,55 +307,48 @@ body.home-scene-body {
 
 .home-scene.editing .hs-cv { pointer-events: auto; }
 
-/* ---------- Nav stickies (Projects / Publications / misc) ----------
-   Sticky memos stuck to the paper. They live in .hs-notes and are placed in cqw of it
-   (like .hs-cv), so they ride the sheet on resize — but they are siblings of
-   .hs-notes-inner, so they paint in front of everything written on it and are not part
-   of what CrumpleNote rasterises. The memo artwork and label live in sticky-nav.css.
-
-   Split in two the way the tape strips were: the slot holds the cqw position and width
-   (no transition, so it snaps on resize instead of gliding), and the memo inside does
-   the rotating and the hover lift. Unlike the tape, the memo is fixed artwork, so the
-   slot sets the width and --font sizes the type independently — the label can never
-   stretch the paper. NB the memo must NOT be a container itself, or --font's cqw would
-   resolve against the box it is busy sizing. */
-.hs-sticky-slot {
+/* ---------- Nav (projects / publications / misc) ----------
+   Written on the page like the rest, each behind a hand-drawn arrow (notebook-home's
+   nav). Each link is its own placeable piece: on the desk the <nav> and <ul> are
+   display: contents, so every <li> positions against the paper (.hs-notes-inner).
+   Inside .hs-notes-inner, so they crumple with the page. */
+.hs-nav,
+.hs-nav ul { display: contents; }
+.hs-navitem {
   position: absolute;
-  /* left/top (the memo's CENTRE) and width come inline in cqw, relative to .hs-notes */
-  transform: translate(-50%, -50%);
-  z-index: 2; /* in front of the paper and everything on it */
+  list-style: none;
+  transform-origin: left top;
+  /* --s is the editor's size (1 = 30u). The line box stays one rule (48u) tall and the
+     baseline stays on the rule below it: baseline = 24u + 0.39 × font-size, so shift by
+     24u − 0.39 × font-size. A margin, not padding, so it can go negative when big. */
+  --s: 1;
+  margin-top: calc(var(--u) * (24 - 11.7 * var(--s)));
+  font-weight: 500;
+  font-size: calc(var(--u) * 30 * var(--s));
+  line-height: calc(var(--u) * 48);
+  white-space: nowrap;
 }
-.hs-sticky {
-  transform: rotate(var(--rot, 0deg));
-  transform-origin: center;
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+.hs-nav a {
+  text-decoration: none;
+  font-weight: inherit;
+  border-radius: 4px;
 }
-/* No CSS shadow here: the memos are photographs that keep their own. The white the
-   shot was taken on has been inverted back out to alpha, so the shadow is real
-   transparency and sits correctly on the lined paper. That does mean `widthCqw` sizes
-   the memo PLUS its shadow — the paper itself is ~89% of it. */
-.hs-sticky .sticky-nav-label {
-  font-size: var(--font);
-  font-weight: 400;
-  color: #141414;
-  transition: color 0.22s ease;
+.hs-nav a:hover .hs-navtxt,
+.hs-nav a:focus-visible .hs-navtxt {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 0.05em;
+  text-underline-offset: 0.16em;
 }
-/* Peel up a touch on hover, and straighten — as if being pressed back down. */
-.home-scene:not(.editing) .hs-sticky:hover,
-.home-scene:not(.editing) .hs-sticky:focus-visible {
-  transform: rotate(0deg) translateY(-3px) scale(1.04);
+.hs-arrow {
+  width: 0.7em;
+  height: 0.41em;
+  margin-right: 0.18em;
+  vertical-align: 0.04em;
+  overflow: visible;
 }
-.home-scene:not(.editing) .hs-sticky:hover .sticky-nav-label,
-.home-scene:not(.editing) .hs-sticky:focus-visible .sticky-nav-label { color: #000; }
-.home-scene.editing .hs-sticky { transition: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .hs-sticky { transition: none; }
-  .home-scene:not(.editing) .hs-sticky:hover,
-  .home-scene:not(.editing) .hs-sticky:focus-visible {
-    transform: rotate(var(--rot, 0deg));
-  }
-}
+.home-scene.editing .hs-nav a { cursor: inherit; }
 
 /* ---------- Hand ----------
    Scenery and control at once: it reaches in for the memos from the bottom-right, and
@@ -491,150 +435,232 @@ body.home-scene-body {
    block below. */
 .hs-notes-hint { display: none; }
 
-/* ================= Responsive / mobile ================= */
-/* Phone shape — a portrait (or square) window, or a genuinely tiny one. Up to here
-   the desk just fills the window and crops (see .hs-stage); at this point the
-   landscape composition cannot be cropped any further without losing the title or the
-   nav, so the home becomes two snap screens instead: the googly-eyed character on its
-   own, then a swipe down to the paper, rearranged for a portrait screen.
-   Mirrored in Home.jsx (PHONE) and home-character.css — keep the three in step. */
-@media (max-aspect-ratio: 1/1), (max-width: 520px) {
-  /* The window becomes the snap scroller: each screen is one stop. */
-  .home-scene {
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    scroll-snap-type: y mandatory;
-    -webkit-overflow-scrolling: touch;
-  }
-  /* Screen 1 — the character and its caption, stacked and centred. */
-  .hs-hero {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 4vh;
-    height: 100dvh;
-    padding: 6vh 6vw;
-    box-sizing: border-box;
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
-  }
-  /* A soft shade pinned to the bottom of the screen with a bobbing double chevron,
-     hinting there is more below. Fixed to the viewport, and it fades out once you are
-     on the paper — Home.jsx toggles .past-hero on the scroller. */
-  .hs-scroll-cue {
-    display: block;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 20vh;
-    background: linear-gradient(to top, rgba(20, 20, 20, 0.4), rgba(20, 20, 20, 0.16) 45%, transparent);
-    pointer-events: none;
-    z-index: 5;
-    transition: opacity 0.4s ease;
-  }
-  .hs-scroll-cue::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: 4.5vh;
-    width: 46px;
-    height: 27px;
-    transform: translateX(-50%);
-    opacity: 0.5;
-    background: center / contain no-repeat
-      url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='48'%20height='28'%20viewBox='0%200%2048%2028'%20fill='none'%20stroke='%23ffffff'%20stroke-width='2.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M6%204%20L24%2015%20L42%204%20M6%2014%20L24%2025%20L42%2014'/%3E%3C/svg%3E");
-    animation: hs-cue-bob 1.9s ease-in-out infinite;
-  }
-  .home-scene.past-hero .hs-scroll-cue { opacity: 0; }
+.hs-live-copy {
+  display: none;
+}
 
-  /* Screen 2 — the paper. The stage's whole job is holding one landscape composition
-     together, and the phone does not use that composition — it has its own, stacked
-     down the column below. So the stage stops being a scaled box here and simply
-     becomes one screen-high column. */
-  .hs-stage {
-    position: relative;
-    inset: auto;
-    left: auto;
-    top: auto;
-    transform: none;
-    width: auto;
-    height: 100dvh;      /* one screen — the sheet is cropped at its edges */
-    aspect-ratio: auto;
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
-    container-type: normal;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    padding: 0 3vw;
-    box-sizing: border-box;
-    overflow: hidden;
+.home-scene:not([data-layout="desktop"]) {
+  --stage-top: 0px;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-stage {
+  width: 100%;
+  aspect-ratio: auto;
+  container-type: normal;
+  overflow: visible;
+  padding: clamp(16px, 4vw, 40px);
+  box-sizing: border-box;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-notes {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  transform: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  padding-bottom: 24px;
+  box-sizing: border-box;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-notes-inner {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  grid-template-columns: minmax(160px, 0.7fr) minmax(0, 1.3fr);
+  align-items: start;
+  gap: 24px 32px;
+  padding: clamp(24px, 5vw, 48px);
+  box-sizing: border-box;
+  isolation: isolate;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-notes-bg,
+.home-scene:not([data-layout="desktop"]) .hs-notes-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-title {
+  position: relative;
+  left: auto !important;
+  top: auto !important;
+  grid-column: 1 / -1;
+  font-size: clamp(48px, 8vw, 76px) !important;
+  transform: none !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-cv {
+  position: relative;
+  grid-column: 1;
+  grid-row: 2;
+  left: auto !important;
+  top: auto !important;
+  width: min(100%, 220px) !important;
+  justify-self: center;
+  transform: rotate(-2deg) !important;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-cv-text {
+  font-size: clamp(10px, 5cqw, 12px) !important;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-live-copy {
+  display: grid;
+  grid-column: 2;
+  grid-row: 2;
+  gap: 20px;
+  min-width: 0;
+  font-weight: 400;
+  font-size: clamp(18px, 2.2vw, 22px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.hs-live-copy p {
+  margin: 0;
+}
+
+.hs-live-copy a {
+  display: inline-block;
+  min-height: 44px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 7px 0;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-title {
+  padding-top: 0;
+  line-height: 1.1;
+}
+
+/* Compact: the nav flows under the writing as one row of arrow links. */
+.home-scene:not([data-layout="desktop"]) .hs-nav {
+  display: block;
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+.home-scene:not([data-layout="desktop"]) .hs-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 0;
+  padding: 0;
+}
+.home-scene:not([data-layout="desktop"]) .hs-navitem {
+  position: relative;
+  margin-top: 0;
+  font-size: clamp(22px, 3vw, 28px);
+  line-height: 1.5;
+}
+.home-scene:not([data-layout="desktop"]) .hs-nav a {
+  display: inline-block;
+  min-height: 44px;
+  padding: 4px 0;
+  box-sizing: border-box;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-stage--front {
+  display: none;
+}
+
+.home-scene:not([data-layout="desktop"]) .hs-notes-hint {
+  display: block;
+  grid-column: 1 / -1;
+  justify-self: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-family: var(--font-hand);
+  font-weight: 600;
+  font-size: 24px;
+  color: #1f2f6e;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.home-scene .hs-cv:focus-visible,
+.home-scene .hs-live-copy a:focus-visible,
+.home-scene .hs-notes-hint:focus-visible {
+  outline: 2px solid #141414;
+  outline-offset: 3px;
+}
+
+.home-scene[data-layout="phone"] .hs-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 32px;
+  min-height: 100svh;
+  padding: 48px 24px;
+  box-sizing: border-box;
+}
+
+.home-scene[data-layout="phone"] .hs-scroll-cue {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-right: 2px solid #777;
+  border-bottom: 2px solid #777;
+  transform: rotate(45deg);
+}
+
+.home-scene[data-layout="phone"].past-hero .hs-scroll-cue {
+  opacity: 0;
+}
+
+.home-scene[data-layout="phone"] .hs-notes {
+  gap: 12px;
+}
+
+.home-scene[data-layout="phone"] .hs-notes-inner {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  padding: 28px 20px;
+}
+
+.home-scene[data-layout="phone"] .hs-cv {
+  grid-column: 1;
+  grid-row: 2;
+  width: min(70%, 220px) !important;
+}
+
+.home-scene[data-layout="phone"] .hs-live-copy {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.home-scene[data-layout="phone"] .hs-nav {
+  grid-column: 1;
+  grid-row: 4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-scene a,
+  .home-scene p,
+  .home-scene .hs-cv-img {
+    transition: none;
   }
-  /* The paper carries the whole composition now — title, text, CV and memos are all
-     placed in cqw of the sheet — so the column only has to place the sheet itself, and
-     the sheet's width is what sets the size of every word on it. Fitting it to the
-     viewport would therefore shrink the intro text to ~130px wide and make it
-     unreadable, so it BLEEDS instead, the way it does on the desk: wider than the
-     phone, clipped either side, tilted a little less so less of it is wasted off-screen.
+}
 
-     NB this is a stopgap, not a phone composition. The memos sit at ~70–78cqw of the
-     sheet, which at this width lands them hard against the right edge; a real portrait
-     layout wants its own positions for them. */
-  .hs-notes {
-    position: relative;
-    left: auto;
-    top: auto;
-    right: auto;
-    margin: 0 auto;
-    transform: rotate(-5deg);
-    width: min(200vw, 900px);
-  }
-  /* ---- The phone composition ----
-     Everything below is a SECOND arrangement of the same pieces, and it is the only
-     part of the scene whose positions do not come from data/homeScene.js. That is
-     forced: the desk composition is landscape — the memos sit at ~70cqw across a sheet
-     that is now wider than the phone — so on a portrait screen they would simply be
-     off the right-hand edge, and the nav with them. The sheet's own aspect (1.28:1) is
-     landscape too, which is why it bleeds rather than fits: fitting it would put the
-     intro text at ~130px wide and make it unreadable.
-
-     So: the sheet hangs off the right, and the pieces are rearranged down the slice of
-     it that is actually on screen — memos top-left, CV beside them, then the title, the
-     intro and the contact line. The editor at /?edit only writes the desktop numbers,
-     so this block is tuned here by hand. */
-  .hs-sticky-slot { width: 20.9cqw !important; } /* memo + its shadow; the paper is ~96% of it */
-  .hs-sticky-slot--1 { left: 13cqw !important; top: 4cqw !important; }
-  .hs-sticky-slot--2 { left: 19cqw !important; top: 10cqw !important; }
-  .hs-sticky-slot--3 { left: 25cqw !important; top: 16cqw !important; }
-  .hs-sticky .sticky-nav-label { font-size: 2.6cqw; }
-
-  .hs-cv       { left: 37cqw !important; top: 6cqw  !important; width: 12cqw !important; }
-  .hs-title    { left: 3cqw  !important; top: 32cqw !important; font-size: 5.5cqw !important; }
-  .hs-notes-text--1 { left: 4cqw !important; top: 42cqw !important; width: 34cqw !important; }
-  .hs-notes-text--2 { left: 6cqw !important; top: 50cqw !important; width: 34cqw !important; }
-  .hs-contact  { left: 5cqw  !important; top: 64cqw !important; width: 34cqw !important; }
-
-  /* The hand is a desktop flourish — at phone width it would cover half the sheet. It
-     is also the crumple control, so with it gone the paper takes the tap back (see
-     Home.jsx) and this is the affordance for it. */
-  .hs-hand,
-  .hs-stage--front { display: none; }
-  .hs-notes-hint {
-    display: block;
-    position: absolute;
-    left: 50%;
-    top: 101%;
-    transform: translate(-50%, 0);
-    font-family: var(--font-nav);
-    font-style: italic;
-    font-size: 3.4cqw;
-    line-height: 1;
-    color: #141414;
-    opacity: 0.5;
-    white-space: nowrap;
-    pointer-events: none;
-  }
+/* Portrait tablets: the sheet is a card lying on the same desk as the desktop scene,
+   centred on the screen instead of floating at the top of a white page. */
+.home-scene[data-layout="tablet"] {
+  background: #e4e0d8;
+}
+.home-scene[data-layout="tablet"] .hs-stage {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }

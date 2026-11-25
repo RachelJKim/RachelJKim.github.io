@@ -1,23 +1,60 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import SceneEditor from '../tools/SceneEditor'
 import CrumpleNote from '../components/CrumpleNote'
-import StickyNav from '../components/StickyNav'
 import HomeCharacter, { ARCHIVED_LAYOUT } from '../components/HomeCharacter'
-import { loadLayout, saveLayout, DEFAULT_LAYOUT, STATIC_HAND, HAND_HOLD } from '../data/homeScene'
+import { loadLayout, saveLayout, DEFAULT_LAYOUT, STATIC_HAND, HAND_HOLD, isNoteKey, newNote, NOTE_PREFIX } from '../data/homeScene'
 import '../styles/home.css'
 
-// Nav — three sticky memos stuck to the top-right of the paper. Order here is the
-// order in the wireframe, top to bottom, and each keeps its own colour of memo.
-const NAV_STICKIES = [
-  { key: 'stickyProjects', label: 'Projects', to: '/projects', color: 'green' },
-  { key: 'stickyPublications', label: 'Publications', to: '/publications', color: 'pink' },
-  { key: 'stickyMisc', label: 'misc', to: '/misc', color: 'yellow' },
+// Nav — written on the page with a hand-drawn arrow each (notebook-home's style).
+const NAV_LINKS = [
+  { key: 'navProjects', label: 'projects', to: '/projects' },
+  { key: 'navPublications', label: 'publications', to: '/publications' },
+  { key: 'navMisc', label: 'misc', to: '/misc' },
+]
+// Hand-drawn arrows, slightly different each line, like real handwriting.
+const ARROWS = [
+  ['M2 11.5 C 9 10.2, 17 11.8, 29 10.4', 'M22.5 4.5 C 25.5 7, 27.5 8.6, 30.5 10.2 C 27.4 12.1, 25 13.9, 22.8 16.4'],
+  ['M2 10.8 C 10 11.6, 18 10.2, 29 10.9', 'M23 5 C 25.8 7.3, 27.9 8.9, 30.4 10.8 C 27.6 12.6, 25.2 14.2, 23.4 16.8'],
+  ['M2 11 C 8 10.4, 18 11.4, 29.2 10.2', 'M22.2 4.2 C 25.2 6.8, 27.6 8.5, 30.6 10.1 C 27.3 12.2, 25.1 14.1, 23 16.6'],
 ]
 
-// The phone layout's breakpoint, mirrored from home.css — it decides whether the
-// hand is on screen, and so whether the paper or the hand is the crumple control.
-const PHONE = '(max-aspect-ratio: 1/1), (max-width: 520px)'
+// Note text → ink. Plain text with [label](url) links and line breaks (as typed in
+// /?edit). A space before a smiley is made non-breaking so ":)" never wraps onto a
+// line of its own. External links open in a new tab; mailto: and site links don't.
+const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
+const keepSmileys = (str) => str.replace(/ (?=[:;]-?[()DPp](?![\w]))/g, '\u00a0')
+function renderInk(text = '') {
+  return text.split('\n').flatMap((line, li) => {
+    const out = li ? [<br key={`br${li}`} />] : []
+    let last = 0
+    for (const m of line.matchAll(LINK)) {
+      if (m.index > last) out.push(keepSmileys(line.slice(last, m.index)))
+      const [, label, href] = m
+      const external = /^https?:/i.test(href)
+      out.push(
+        <a key={`a${li}-${m.index}`} href={href} {...(external && { target: '_blank', rel: 'noopener noreferrer' })}>
+          {label}
+        </a>,
+      )
+      last = m.index + m[0].length
+    }
+    if (last < line.length) out.push(keepSmileys(line.slice(last)))
+    return out
+  })
+}
+
+// Text is sized in paper units (1/1347 of the sheet) so that a block placed on a ruled
+// line has its baselines on the rules (48 units apart). Placement is free, no snapping.
+// size / lineHeight are percentages from the editor (100 = the standard size/spacing).
+const pct = (v) => (v ?? 100) / 100
+// The card layout is only for portrait screens (and phones); landscape windows of any
+// width get the full notebook sheet.
+const COMPACT = '(width < 1100px) and (aspect-ratio < 1)'
+const PHONE = '(width < 768px)'
+
+const getLayoutMode = () => window.matchMedia(PHONE).matches ? 'phone'
+  : window.matchMedia(COMPACT).matches ? 'tablet' : 'desktop'
 
 // The hand. ANIMATED_HAND switches between the two versions:
 //   true  — frames cut from a video (see ideas/hand-crumple): clicking it reaches out to
@@ -48,7 +85,7 @@ const HAND_REACH_FRAME = 6     // how far the fingers have curled on arrival
 const HAND_OPEN_MS = 900
 const HAND_RELEASE_MS = 750
 // The ball, shrunk so it fits the fist and lands in it (CrumpleNote's ballScale).
-const HAND_BALL_SCALE = 0.8
+const HAND_BALL_SCALE = 0.48 // 0.8 × the hand's 0.6 shrink, so the ball still fits the fist
 
 const easeOut = (k) => 1 - (1 - k) ** 3
 const easeInOut = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2)
@@ -56,10 +93,37 @@ const clamp01 = (k) => Math.min(1, Math.max(0, k))
 
 const CV_URL = 'https://drive.google.com/file/d/1Jgra7dpJOcXx_XTupPSd6WcpMObqTLVS/view?usp=drive_link'
 
+/* The notes sheet on the desk, sized and tilted exactly like notebook-home's
+   NotebookHome: the paper (1347×1101 units) is scaled so its clean area — 1091×726
+   at (113, 186), centre (48.886%, 49.864%) — always covers the rotated stage, so no
+   paper edge shows at any aspect ratio. cqw/cqh are the stage's (a size container).
+   Everything on the paper is in cqw of the sheet, so it rides along. */
+const NB_TILT = 4 // degrees, tilted to the left
+// Paper size relative to notebook-home's exact cover fit. Below 1 the rules get denser
+// (and everything written on the paper shrinks with it), but the sheet no longer quite
+// covers the screen, so its ragged edges can show.
+const NB_SCALE = 1
+const NB_MAX_W = 1.29
+function notebookSheetStyle(tilt) {
+  const r = (tilt * Math.PI) / 180
+  const c = Math.cos(r).toFixed(4)
+  const s = Math.sin(r).toFixed(4)
+  return {
+    left: '50%',
+    top: '50%',
+    // Cover the screen — but on windows narrower than 16:10 the height term would blow
+    // the sheet up and crop the writing off the sides, so it is capped at the 16:10 size
+    // (1.29 × screen width): there the sheet's torn top/bottom edge and the desk show.
+    width: `calc(${NB_SCALE} * max(calc((100cqw * ${c} + 100cqh * ${s}) * 1.23465), min(calc((100cqw * ${s} + 100cqh * ${c}) * 1.85537), calc(100cqw * ${NB_MAX_W}))))`,
+    transform: `translate(-48.886%, -49.864%) rotate(${-tilt}deg)`,
+    transformOrigin: '48.886% 49.864%',
+  }
+}
+
 /* Home — a single full-screen "desk" scene from Rachel's wireframe: one big sheet of
-   lined paper, tilted, with everything written on it — the title, the intro, the
-   contact line, the CV polaroid — and the nav on three sticky memos in the top-right
-   corner. A hand reaches in from the bottom-right for them.
+   lined paper, tilted, with everything written on it in one pen — the title, the intro,
+   the contact line and the nav — plus the CV polaroid taped to it. A hand reaches in
+   from the bottom-right and screws the page up.
 
    Element positions/sizes come from data/homeScene.js so they can be tuned live at
    /?edit (drag + the SceneEditor panel). Positions are fed to CSS as custom properties
@@ -69,9 +133,12 @@ const CV_URL = 'https://drive.google.com/file/d/1Jgra7dpJOcXx_XTupPSd6WcpMObqTLV
 export default function Home() {
   const { search } = useLocation()
   const editMode = new URLSearchParams(search).has('edit')
+  const [viewportMode, setViewportMode] = useState(getLayoutMode)
+  const layoutMode = editMode ? 'desktop' : viewportMode
+  const compact = layoutMode !== 'desktop'
 
   const [layout, setLayout] = useState(loadLayout)
-  const [selected, setSelected] = useState('notes')
+  const [selected, setSelected] = useState('title')
   const [notePhase, setNotePhase] = useState('flat') // flat | crumpled | rested (the notes paper)
   const [pastHero, setPastHero] = useState(false) // phone: scrolled off the character screen
   const rootRef = useRef(null)
@@ -90,6 +157,9 @@ export default function Home() {
   const frontRef = useRef(null)
   const ballRestRef = useRef(null)
   const handAnimRef = useRef(0)
+  const handFramesRef = useRef(0)
+  const handFallbackRef = useRef(0)
+  const handGenerationRef = useRef(0)
   const handModeRef = useRef('rest') // rest | warming | reaching | holding | releasing
   const handOffsetRef = useRef({ x: 0, y: 0 })
   const lastBallMoveRef = useRef(0)
@@ -99,10 +169,10 @@ export default function Home() {
   // parent's width (rather than in vw/vh against the viewport). Everything on the
   // paper is relative to the notes; only the notes group and the hand sit on the stage.
   const REL_PARENT = {
-    title: notesRef, notesPara1: notesRef, notesPara2: notesRef,
-    contactText: notesRef, cv: notesRef, cvText: cvRef,
-    stickyProjects: notesRef, stickyPublications: notesRef, stickyMisc: notesRef,
+    title: notesRef, cv: notesRef, cvText: cvRef,
+    navProjects: notesRef, navPublications: notesRef, navMisc: notesRef,
   }
+  const relParent = (key) => (isNoteKey(key) ? notesRef : REL_PARENT[key])
 
   useEffect(() => {
     document.body.classList.add('home-scene-body')
@@ -143,23 +213,32 @@ export default function Home() {
     }
   }
   const playFrames = (from, to, ms, t0 = performance.now()) => {
+    cancelAnimationFrame(handFramesRef.current)
     if (!handSpriteReadyRef.current) return
     const step = (now) => {
       const k = clamp01((now - t0) / ms)
       setHandFrame(Math.round(from + (to - from) * easeOut(k)))
-      if (k < 1) requestAnimationFrame(step)
+      if (k < 1) handFramesRef.current = requestAnimationFrame(step)
     }
-    requestAnimationFrame(step)
+    handFramesRef.current = requestAnimationFrame(step)
   }
 
   // The grab (animated hand only): reach for the middle of the note, crumple it on
   // arrival, close the fist — then hold on, following the ball (onBallMove below).
   const grabNote = async () => {
-    if (handModeRef.current !== 'rest' || notePhase !== 'flat') return
+    if (compact || handModeRef.current !== 'rest' || notePhase !== 'flat') return
     // Make sure the crumple can start the moment the hand arrives. Normally it is
     // pre-warmed already; on a very quick first click this is a brief wait.
     handModeRef.current = 'warming'
-    const engine = await crumpleRef.current?.warm()
+    const generation = handGenerationRef.current
+    let engine
+    try {
+      engine = await crumpleRef.current?.warm()
+    } catch {
+      if (generation === handGenerationRef.current) handModeRef.current = 'rest'
+      return
+    }
+    if (generation !== handGenerationRef.current) return
     if (!engine) { handModeRef.current = 'rest'; return }
     const r = notesRef.current.getBoundingClientRect()
     const rest = gripAtRest()
@@ -184,7 +263,7 @@ export default function Home() {
       playFrames(HAND_REACH_FRAME, HAND_FRAMES - 1, HAND_CLOSE_MS)
       crumpleRef.current?.crumple()
       // If the crumple never starts (no WebGL, say), don't leave the hand hanging.
-      setTimeout(() => { if (handModeRef.current === 'holding' && !lastBallMoveRef.current) releaseHand() }, 2500)
+      handFallbackRef.current = setTimeout(() => { if (handModeRef.current === 'holding' && !lastBallMoveRef.current) releaseHand() }, 2500)
     }
     handAnimRef.current = requestAnimationFrame(step)
   }
@@ -224,25 +303,50 @@ export default function Home() {
   useEffect(() => {
     const prev = prevPhaseRef.current
     prevPhaseRef.current = notePhase
-    if (ANIMATED_HAND && prev === 'rested' && notePhase === 'crumpled') releaseHand()
+    if (ANIMATED_HAND && !compact && prev === 'rested' && notePhase === 'crumpled') releaseHand()
   })
-  useEffect(() => () => cancelAnimationFrame(handAnimRef.current), [])
-
-  // The phone home scrolls (character screen → paper) but the desk must not. Overflow
-  // going back to hidden keeps the scroll offset, so widening the window from a
-  // scrolled phone layout would leave the desk shoved up. Reset it on the way out.
   useEffect(() => {
-    const mq = window.matchMedia(PHONE)
-    const onChange = () => {
-      if (mq.matches) return
-      if (rootRef.current) rootRef.current.scrollTop = 0
-      setPastHero(false)
+    if (notePhase === 'flat') {
+      cancelAnimationFrame(handAnimRef.current)
+      cancelAnimationFrame(handFramesRef.current)
+      clearTimeout(handFallbackRef.current)
+      handModeRef.current = 'rest'
+      handOffsetRef.current = { x: 0, y: 0 }
+      handRef.current?.style.removeProperty('--hand-dx')
+      handRef.current?.style.removeProperty('--hand-dy')
+      setHandFrame(0)
+      setHandActive(false)
     }
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
+  }, [notePhase])
+  useEffect(() => {
+    handGenerationRef.current += 1
+    handModeRef.current = 'rest'
+    handOffsetRef.current = { x: 0, y: 0 }
+    prevPhaseRef.current = 'flat'
+    setHandFrame(0)
+    setHandActive(false)
+    setNotePhase('flat')
+    setPastHero(false)
+    handRef.current?.style.removeProperty('--hand-dx')
+    handRef.current?.style.removeProperty('--hand-dy')
+    if (rootRef.current) rootRef.current.scrollTop = 0
+    return () => {
+      handGenerationRef.current += 1
+      cancelAnimationFrame(handAnimRef.current)
+      cancelAnimationFrame(handFramesRef.current)
+      clearTimeout(handFallbackRef.current)
+    }
+  }, [layoutMode])
+
+  useEffect(() => {
+    const queries = [window.matchMedia(COMPACT), window.matchMedia(PHONE)]
+    const onChange = () => setViewportMode(getLayoutMode())
+    queries.forEach(query => query.addEventListener('change', onChange))
+    onChange()
+    return () => queries.forEach(query => query.removeEventListener('change', onChange))
   }, [])
 
-  const round = (n) => Math.round(n * 10) / 10
+  const round = (n) => Math.round(n * 1000) / 1000 // fine enough to read as continuous
   const update = (key, patch) => setLayout((L) => ({ ...L, [key]: { ...L[key], ...patch } }))
 
   // Drag-to-move in edit mode. Top-level groups move in the stage's cqw (x) / cqh (y);
@@ -257,7 +361,7 @@ export default function Home() {
         e.stopPropagation()
         e.currentTarget.setPointerCapture?.(e.pointerId)
         const el = layout[key]
-        const parentRef = REL_PARENT[key]
+        const parentRef = relParent(key)
         const stage = sceneRef.current?.getBoundingClientRect()
         const parentW = parentRef?.current?.getBoundingClientRect().width || 1
         dragRef.current = {
@@ -292,9 +396,8 @@ export default function Home() {
 
   const t = layout.title
   const n = layout.notes
-  const p1 = layout.notesPara1
-  const p2 = layout.notesPara2
-  const ct = layout.contactText
+  const noteKeys = Object.keys(layout).filter(isNoteKey)
+    .sort((a, b) => (layout[a].topCqw - layout[b].topCqw) || (layout[a].leftCqw - layout[b].leftCqw))
   const cvg = layout.cv
   const cvt = layout.cvText
   const hd = ANIMATED_HAND ? layout.hand : STATIC_HAND
@@ -302,12 +405,12 @@ export default function Home() {
   return (
     <div
       ref={rootRef}
+      data-layout={layoutMode}
       className={`home-scene${editMode ? ' editing' : ''}${pastHero ? ' past-hero' : ''}`}
       onScroll={(e) => {
-        // Phone: .home-scene is the snap scroller (character screen, then the paper).
-        // Fade the scroll cue once we leave the character. The desk never scrolls.
         const el = e.currentTarget
-        const past = el.scrollTop > el.clientHeight * 0.5
+        const hero = el.querySelector('.hs-hero')
+        const past = el.scrollTop > (hero?.offsetHeight || el.clientHeight) * 0.5
         setPastHero((p) => (p === past ? p : past))
       }}
       onContextMenu={(e) => {
@@ -317,21 +420,6 @@ export default function Home() {
         if (!editMode && e.target.closest('img, .hs-title')) e.preventDefault()
       }}
     >
-      {/* The stage: a box of one fixed aspect, scaled to fit the window and centred in
-          it. EVERY piece of the scene is placed in cqw/cqh of this box, so the desk is
-          one rigid picture that changes size with the window but never changes shape.
-
-          It has to be its own element. Sizes were always in cqw, but vertical positions
-          used to be in cqh of the window — two different rulers, so the gap between the
-          hand and the memos it reaches for stretched by ~10% of the sheet's width as the
-          window squared up. One box, both axes, no drift.
-
-          The stage does NOT clip: the sheet is deliberately bigger than it and bleeds
-          off every edge. .home-scene does the clipping, at the window. */}
-      {/* Phone only: the first screen is the googly-eyed character on its own, and a
-          swipe down snaps to the paper (the stage, below). Hidden on the desk in
-          home.css. Its eyes keep the inline positions they had on the old desk — they
-          are placed in cqw of the character, so they hold whatever size it is. */}
       {!editMode && (
         <section className="hs-hero" aria-label="Hello">
           <HomeCharacter
@@ -350,8 +438,9 @@ export default function Home() {
       <div
         ref={notesRef}
         className={`hs-notes${sel('notes')}${notePhase === 'flat' ? '' : ' is-crumpled'}`}
-        style={{ '--x': `${n.leftCqw}cqw`, '--y': `${n.topCqh}cqh`, '--w': `${n.widthCqw}cqw`, '--rot': `${n.rot || 0}deg` }}
-        {...dragProps('notes')}
+        style={compact
+          ? { '--x': `${n.leftCqw}cqw`, '--y': `${n.topCqh}cqh`, '--w': `${n.widthCqw}cqw`, '--rot': `${n.rot || 0}deg` }
+          : notebookSheetStyle(NB_TILT)}
       >
         {/* Everything printed on the paper lives in this inner box. It has the same
             geometry as .hs-notes (so the cqw-placed children are unaffected) but carries
@@ -366,82 +455,51 @@ export default function Home() {
             // layout (see home.css), so there the paper keeps its tap. Links keep their
             // own click; the editor is left alone entirely.
             if (editMode || e.target.closest('a, button')) return
-            if (window.matchMedia(PHONE).matches) crumpleRef.current?.crumple()
+            if (compact) crumpleRef.current?.crumple()
           }}
         >
-        <img className="hs-notes-bg" src="/images/home/notes-paper.png" alt="" draggable="false" />
+        {/* Paper photo with its rules removed, plus the rules redrawn as vectors on top
+            (from the notebook-home pipeline), so the lines stay sharp at any size. */}
+        <img className="hs-notes-bg" src="/images/home/notebook/paper.webp" alt="" draggable="false" />
+        <img className="hs-notes-lines" src="/images/home/notebook/lines.svg" alt="" draggable="false" />
 
-        {/* Title — handwritten across the top of the sheet */}
+        {/* Everything written on the page is ink in one hand (Edu NSW ACT Foundation), sized in paper
+            units so each line sits on a ruled line — notebook-home's approach. Blocks
+            are placed in cqw of the sheet at /?edit, freely (no snapping). */}
+
+        {/* Title — your signature face (Benedict), two rules tall, in the same ink */}
         <h1
-          className={`hs-title${sel('title')}`}
-          style={{ left: `${t.leftCqw}cqw`, top: `${t.topCqw}cqw`, fontSize: `${t.fontCqw}cqw`, transform: `rotate(${t.rot || 0}deg)` }}
+          className={`hs-title hs-ink${sel('title')}`}
+          style={{ left: `${t.leftCqw}cqw`, top: `${t.topCqw}cqw`, transform: `rotate(${t.rot || 0}deg)`, color: t.color, '--s': pct(t.size) }}
           {...dragProps('title')}
         >
           Rachel J. Kim
         </h1>
 
-        {/* Intro, paragraph 1 — "I am a master's student in HCITechLab, KAIST…". Its own
-            box so it can be placed independently of paragraph 2; the HCITechLab hotspot
-            is a % of THIS paragraph, which is what makes it stay on the word. */}
-        <div
-          className={`hs-notes-text hs-notes-text--1${sel('notesPara1')}`}
-          style={{ left: `${p1.leftCqw}cqw`, top: `${p1.topCqw}cqw`, width: `${p1.widthCqw}cqw`, transform: `rotate(${p1.rot || 0}deg)` }}
-          {...dragProps('notesPara1')}
-        >
-          <img
-            className="hs-notes-textimg"
-            src="/images/home/notes-paragraph-1.svg"
-            alt="I am a master's student in HCITechLab, KAIST. I research and prototype new interactive systems :)"
-            draggable="false"
-          />
-          {/* transparent hotspot over the "HCITechLab" handwriting */}
-          <a
-            className="hcitechlab-link"
-            href="https://hcitech.org/"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="HCITech Lab"
-            title="HCITech Lab"
-          />
-        </div>
+        {/* Notes — every block of writing (the intro, the contact line, anything added
+            at /?edit). Desk: each placed on the paper. Compact: one column, in reading
+            order (top to bottom, then left to right). */}
+        {compact ? (
+          <div className="hs-live-copy hs-ink">
+            {noteKeys.map((k) => <p key={k} style={{ color: layout[k].color }}>{renderInk(layout[k].text)}</p>)}
+          </div>
+        ) : noteKeys.map((k) => {
+          const nt = layout[k]
+          return (
+            <p
+              key={k}
+              className={`hs-text hs-ink${sel(k)}`}
+              style={{ left: `${nt.leftCqw}cqw`, top: `${nt.topCqw}cqw`, width: `${nt.widthCqw}cqw`, transform: `rotate(${nt.rot || 0}deg)`, color: nt.color, '--s': pct(nt.size), '--lh': pct(nt.lineHeight) }}
+              onClickCapture={(e) => { if (editMode) e.preventDefault() }}
+              {...dragProps(k)}
+            >
+              {renderInk(nt.text)}
+            </p>
+          )
+        })}
 
-        {/* Intro, paragraph 2 — "I like to think about how future interfaces…". No links
-            in this one, so it is just the artwork. */}
-        <div
-          className={`hs-notes-text hs-notes-text--2${sel('notesPara2')}`}
-          style={{ left: `${p2.leftCqw}cqw`, top: `${p2.topCqw}cqw`, width: `${p2.widthCqw}cqw`, transform: `rotate(${p2.rot || 0}deg)` }}
-          {...dragProps('notesPara2')}
-        >
-          <img
-            className="hs-notes-textimg"
-            src="/images/home/notes-paragraph-2.svg"
-            alt="I like to think about how future interfaces can reshape the way we perceive and interact with the world."
-            draggable="false"
-          />
-        </div>
-
-        {/* Contact line below the intro — LinkedIn/GitHub/Scholar/X hover links */}
-        <div
-          className={`hs-contact${sel('contactText')}`}
-          style={{ left: `${ct.leftCqw}cqw`, top: `${ct.topCqw}cqw`, width: `${ct.widthCqw}cqw`, transform: `rotate(${ct.rot || 0}deg)` }}
-          {...dragProps('contactText')}
-        >
-          <img
-            className="hs-contact-img"
-            src="/images/home/text-contact.png"
-            alt="You can email luxo@racheljk.me, or come check out my LinkedIn, GitHub, Google Scholar, or X."
-            draggable="false"
-          />
-          <a className="contact-link link-linkedin" href="https://www.linkedin.com/in/rachel-kim-925366323/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn" />
-          <a className="contact-link link-github" href="https://github.com/RachelJKim" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub" />
-          <a className="contact-link link-scholar" href="https://scholar.google.com/citations?user=MHj2MAoAAAAJ" target="_blank" rel="noopener noreferrer" aria-label="Google Scholar" title="Google Scholar" />
-          <a className="contact-link link-x" href="https://x.com/Rachel_JKim" target="_blank" rel="noopener noreferrer" aria-label="X (Twitter)" title="X" />
-        </div>
-
-        {/* CV: profile polaroid + "curriculum vitae" text (together a link to the CV).
-            Lives inside the notes group, placed in cqw relative to the paper, so it
-            moves and scales with the notes on resize. Hover highlights the text; click
-            opens it. (Nav suppressed while editing.) */}
+        {/* CV: profile polaroid + "curriculum vitae" caption (together a link to the CV).
+            Placed in cqw relative to the paper, so it moves and scales with the notes. */}
         <a
           ref={cvRef}
           className={`hs-cv${sel('cv')}`}
@@ -456,53 +514,51 @@ export default function Home() {
           <img className="hs-cv-img" src="/images/home/profile-polaroid.png" alt="Rachel at her graduation" draggable="false" />
           <span
             className={`hs-cv-text${sel('cvText')}`}
-            style={{ left: `${cvt.leftCqw}cqw`, top: `${cvt.topCqw}cqw`, fontSize: `${cvt.fontCqw}cqw`, '--rot': `${cvt.rot || 0}deg` }}
+            style={{ left: `${cvt.leftCqw}cqw`, top: `${cvt.topCqw}cqw`, fontSize: `${cvt.fontCqw}cqw`, '--rot': `${cvt.rot || 0}deg`, color: cvt.color }}
             {...dragProps('cvText')}
           >
             curriculum vitae (Jul. 2026)
           </span>
         </a>
 
-        </div>
+        {/* Nav — written on the page in the same pen, each with a hand-drawn arrow
+            (notebook-home's nav). Each link is its own piece, placed separately at
+            /?edit; on the desk the <nav>/<ul> wrappers are display: contents, so the
+            items position against the paper. Ink on the paper, so it crumples with it. */}
+        <nav className="hs-nav" aria-label="Main">
+          <ul>
+            {NAV_LINKS.map((l, i) => (
+              <li
+                key={l.to}
+                className={`hs-navitem hs-ink${sel(l.key)}`}
+                style={compact
+                  ? { color: layout[l.key].color }
+                  : { left: `${layout[l.key].leftCqw}cqw`, top: `${layout[l.key].topCqw}cqw`, transform: `rotate(${layout[l.key].rot || 0}deg)`, color: layout[l.key].color, '--s': pct(layout[l.key].size) }}
+                {...dragProps(l.key)}
+              >
+                <Link to={l.to} onClick={(e) => { if (editMode) e.preventDefault() }}>
+                  <svg className="hs-arrow" aria-hidden="true" viewBox="0 0 34 20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={ARROWS[i % ARROWS.length][0]} />
+                    <path d={ARROWS[i % ARROWS.length][1]} />
+                  </svg>
+                  <span className="hs-navtxt">{l.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-        {/* Nav — three sticky memos on the top-right of the paper. Anchored to the notes
-            (cqw of the group, so they ride it on resize) but siblings of .hs-notes-inner,
-            not children: that keeps them in FRONT of the paper and out of the crumple
-            snapshot, so the navigation is still there while the note is a ball. The slot
-            carries the cqw position and the memo does the rotating — a size-dependent
-            transform on the positioned box would glide on resize. */}
-        {NAV_STICKIES.map((o, i) => {
-          const st = layout[o.key]
-          return (
-            <div
-              key={o.key}
-              /* The index modifier is only there for the phone layout, which has to
-                 override these cqw positions one by one — see home.css. */
-              className={`hs-sticky-slot hs-sticky-slot--${i + 1}`}
-              style={{ left: `${st.leftCqw}cqw`, top: `${st.topCqw}cqw`, width: `${st.widthCqw}cqw` }}
-            >
-              <StickyNav
-                className={`hs-sticky${sel(o.key)}`}
-                style={{ '--font': `${st.fontCqw}cqw`, '--rot': `${st.rot || 0}deg` }}
-                to={o.to}
-                label={o.label}
-                color={o.color}
-                onClick={(e) => { if (editMode) e.preventDefault() }}
-                {...dragProps(o.key)}
-              />
-            </div>
-          )
-        })}
+        </div>
 
         {/* Tap affordance for the phone layout, where the hand is not shown. Hidden on
             desktop in CSS — there the hand's own hover is the affordance. Outside
             .hs-notes-inner so it never gets baked into the snapshot. */}
-        {!editMode && <span className="hs-notes-hint" aria-hidden="true">crumple me</span>}
+        {!editMode && <button type="button" className="hs-notes-hint" onClick={() => crumpleRef.current?.crumple()}>crumple me</button>}
       </div>
 
       {/* Where the crumpled ball lands when the animated hand carries it off (CrumpleNote
           rests it ON this point, and the fist follows the ball there). Invisible. */}
-      {ANIMATED_HAND && (
+      {ANIMATED_HAND && !compact && (
         <span
           ref={ballRestRef}
           className="hs-ball-rest"
@@ -577,17 +633,14 @@ export default function Home() {
         )}
       </div>
 
-      {/* Click the paper → it folds into a ball and is dragged into the bottom-right
-          corner of the desk. Click the ball to smooth it back out. There is no rest
-          target, so CrumpleNote falls back to that corner. Nothing on the paper changes
-          any more (the nav is off it), so the snapshot is taken once. */}
       {!editMode && (
         <CrumpleNote
+          key={layoutMode}
           ref={crumpleRef}
           sourceRef={notesInnerRef}
           onPhaseChange={setNotePhase}
           restHint="put it back?"
-          {...(ANIMATED_HAND && {
+          {...(ANIMATED_HAND && !compact && {
             restRef: ballRestRef,
             restAt: 'centre',
             ballScale: HAND_BALL_SCALE,
@@ -606,6 +659,27 @@ export default function Home() {
           onCopy={() => navigator.clipboard?.writeText(JSON.stringify(layout, null, 2))}
           onRevert={() => setLayout(loadLayout())}
           onDefaults={() => setLayout(structuredClone(DEFAULT_LAYOUT))}
+          onAddNote={() => {
+            const key = `${NOTE_PREFIX}${Date.now().toString(36)}`
+            setLayout((L) => ({ ...L, [key]: newNote() }))
+            setSelected(key)
+          }}
+          onDeleteNote={(key) => {
+            setLayout((L) => {
+              const { [key]: _gone, ...rest } = L
+              return rest
+            })
+            setSelected('title')
+          }}
+          onSaveSite={async () => {
+            saveLayout(layout)
+            const res = await fetch('/__home-layout', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(layout, null, 2),
+            })
+            return res.ok
+          }}
         />
       )}
     </div>

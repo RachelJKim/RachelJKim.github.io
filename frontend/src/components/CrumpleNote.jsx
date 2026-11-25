@@ -519,6 +519,11 @@ const CrumpleNote = forwardRef(function CrumpleNote({
   const hitRef = useRef(null)
   const tipRef = useRef(null)
   const engineRef = useRef(null)
+  const mountedRef = useRef(false)
+  const generationRef = useRef(0)
+  const animationRef = useRef(0)
+  const hoverAnimationRef = useRef(0)
+  const captureSizeRef = useRef(null)
   const pendingRef = useRef(null)
   const busyRef = useRef(false)
   const keyRef = useRef(snapshotKey)
@@ -535,7 +540,25 @@ const CrumpleNote = forwardRef(function CrumpleNote({
      catches the phone layout, where .home-scene (not the window) is the scroller. */
   useEffect(() => {
     if (!ready) return
-    const relayout = () => engineRef.current?.layout()
+    const relayout = () => {
+      const node = sourceRef.current
+      const size = captureSizeRef.current
+      if (node && size && Math.abs(node.offsetWidth / node.offsetHeight - size.width / size.height) > 0.001) {
+        generationRef.current += 1
+        cancelAnimationFrame(animationRef.current)
+        cancelAnimationFrame(hoverAnimationRef.current)
+        engineRef.current?.dispose()
+        engineRef.current = null
+        pendingRef.current = null
+        captureSizeRef.current = null
+        busyRef.current = false
+        setPhase('flat')
+        setTipOn(false)
+        setReady(false)
+        return
+      }
+      engineRef.current?.layout()
+    }
     window.addEventListener('resize', relayout)
     window.addEventListener('scroll', relayout, { passive: true, capture: true })
     const ro = sourceRef?.current ? new ResizeObserver(relayout) : null
@@ -547,23 +570,42 @@ const CrumpleNote = forwardRef(function CrumpleNote({
     }
   }, [ready, sourceRef])
 
-  useEffect(() => () => engineRef.current?.dispose(), [])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      generationRef.current += 1
+      cancelAnimationFrame(animationRef.current)
+      cancelAnimationFrame(hoverAnimationRef.current)
+      engineRef.current?.dispose()
+    }
+  }, [])
 
   const ensureEngine = useCallback(() => {
-    const stale = keyRef.current !== snapshotKey
+    const node = sourceRef.current
+    if (!node || !mountedRef.current) return Promise.resolve(null)
+    const size = captureSizeRef.current
+    const stale = keyRef.current !== snapshotKey || (size && (node.offsetWidth !== size.width || node.offsetHeight !== size.height))
     if (engineRef.current && !stale) return Promise.resolve(engineRef.current)
     if (pendingRef.current && !stale) return pendingRef.current
+    if (stale) {
+      generationRef.current += 1
+      engineRef.current?.dispose()
+      engineRef.current = null
+    }
+    const generation = generationRef.current
     keyRef.current = snapshotKey
+    captureSizeRef.current = { width: node.offsetWidth, height: node.offsetHeight }
 
     pendingRef.current = (async () => {
-      const node = sourceRef.current
-      if (!node) return null
       // Loaded on demand: three is ~600 kB and nobody needs it to read the page.
       const [THREE, { toCanvas }] = await Promise.all([
         import('three'),
         import('html-to-image'),
       ])
       await waitForAssets(node)
+      if (!mountedRef.current || generation !== generationRef.current) return null
+      captureSizeRef.current = { width: node.offsetWidth, height: node.offsetHeight }
 
       // No backgroundColor: the snapshot keeps the paper's ragged transparent
       // edge, so the flat sheet has no white box around it. The shader fills the
@@ -571,6 +613,7 @@ const CrumpleNote = forwardRef(function CrumpleNote({
       const snap = await toCanvas(node, {
         pixelRatio: Math.min(window.devicePixelRatio, 2) * 1.25,
       })
+      if (!mountedRef.current || generation !== generationRef.current) return null
 
       let engine = engineRef.current
       if (!engine) {
@@ -600,6 +643,9 @@ const CrumpleNote = forwardRef(function CrumpleNote({
       setReady(true)
       return engine
     })()
+    pendingRef.current = pendingRef.current.finally(() => {
+      if (generation === generationRef.current) pendingRef.current = null
+    })
     return pendingRef.current
   }, [restRef, snapshotKey, sourceRef, ballScale, restAt])
 
@@ -620,7 +666,13 @@ const CrumpleNote = forwardRef(function CrumpleNote({
   const crumple = useCallback(async () => {
     if (!enabled || busyRef.current || phase !== 'flat') return
     busyRef.current = true
-    const engine = await ensureEngine()
+    let engine
+    try {
+      engine = await ensureEngine()
+    } catch {
+      busyRef.current = false
+      return
+    }
     if (!engine) { busyRef.current = false; return }
     engine.layout()   // the note may have moved since the pre-warm
     setPhase('crumpled')
@@ -638,10 +690,10 @@ const CrumpleNote = forwardRef(function CrumpleNote({
       engine.setCrumple(clamp01(e / CRUMPLE_MS))       // first: sets base rotation
       engine.applyArc(clamp01(e / DRAG_MS), true)
       engine.render()
-      if (e < DRAG_MS) requestAnimationFrame(frame)
+      if (e < DRAG_MS) animationRef.current = requestAnimationFrame(frame)
       else { setPhase('rested'); busyRef.current = false }
     }
-    requestAnimationFrame(frame)
+    animationRef.current = requestAnimationFrame(frame)
   }, [enabled, ensureEngine, phase])
 
   const restore = useCallback(() => {
@@ -666,10 +718,10 @@ const CrumpleNote = forwardRef(function CrumpleNote({
       engine.setCrumple(1 - clamp01((e - openAt) / OPEN_MS))
       engine.applyArc(1 - clamp01(e / BACK_MS), false)   // the tossed-home arc
       engine.render()
-      if (e < RESTORE_MS) requestAnimationFrame(frame)
+      if (e < RESTORE_MS) animationRef.current = requestAnimationFrame(frame)
       else finish()
     }
-    requestAnimationFrame(frame)
+    animationRef.current = requestAnimationFrame(frame)
   }, [phase])
 
   // `warm` builds the engine (snapshot + WebGL) ahead of a crumple, for callers that
@@ -677,6 +729,7 @@ const CrumpleNote = forwardRef(function CrumpleNote({
   useImperativeHandle(ref, () => ({ crumple, restore, phase, warm: ensureEngine }), [crumple, restore, phase, ensureEngine])
 
   const hoverBall = useCallback((on) => {
+    cancelAnimationFrame(hoverAnimationRef.current)
     const engine = engineRef.current
     if (!engine || phase !== 'rested') return
     setTipOn(on)
@@ -684,9 +737,9 @@ const CrumpleNote = forwardRef(function CrumpleNote({
     const frame = now => {
       const k = clamp01((now - t0) / 220)
       engine.setHover(on ? k : 1 - k)
-      if (k < 1) requestAnimationFrame(frame)
+      if (k < 1) hoverAnimationRef.current = requestAnimationFrame(frame)
     }
-    requestAnimationFrame(frame)
+    hoverAnimationRef.current = requestAnimationFrame(frame)
   }, [phase])
 
   /* Portaled to <body>: .home-scene is `container-type: size` + `overflow: hidden`,
