@@ -209,3 +209,13 @@
   border-radius: 6px;
   cursor: pointer;
 }
+
+.se-shape {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #1f2f6e;
+  font-size: 12px;
+  line-height: 1.35;
+}

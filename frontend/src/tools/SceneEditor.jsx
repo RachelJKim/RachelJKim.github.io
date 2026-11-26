@@ -10,7 +10,7 @@ const STEPS = { size: 5, lineHeight: 5 }
    control; Save persists to this browser, Copy JSON gives you the object to paste
    into data/homeScene.js as the committed default. The panel itself is draggable
    (by its header) so it doesn't block the elements behind it. */
-export default function SceneEditor({ layout, selected, onSelect, onChange, onSave, onCopy, onRevert, onDefaults, onAddNote, onDeleteNote, onSaveSite }) {
+export default function SceneEditor({ layout, shapeLabel, selected, onSelect, onChange, onSave, onCopy, onRevert, onDefaults, onAddNote, onDeleteNote, onSaveSite }) {
   const [status, setStatus] = useState('')
   const [pos, setPos] = useState(null) // {left, top} once dragged; null = default (top-right)
   const [collapsed, setCollapsed] = useState(false)
@@ -64,6 +64,7 @@ export default function SceneEditor({ layout, selected, onSelect, onChange, onSa
         </button>
       </div>
       <div className="se-body">
+      {shapeLabel && <p className="se-shape">Editing: <b>{shapeLabel}</b>. Resize the window to switch.</p>}
       <p className="se-hint">Drag the header to move me. Drag anything in the scene, or nudge below.</p>
 
       <div className="se-tabs">

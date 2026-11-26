@@ -19,6 +19,57 @@ import SITE_LAYOUT from './homeLayout.json'
 // with its own `color` in the editor).
 export const DEFAULT_INK = '#1f2f6e'
 
+/* Three shapes of window, three layouts (Home.jsx getShape):
+   - WIDE — landscape, 3:2 or wider. The sheet fits the window's width: the desktop
+     composition, at any size. These are the plain top-level entries.
+   - TABLET — landscape but squarer (1:1 up to 3:2: iPads held sideways, smaller browser
+     windows). Same sheet sizing, so the same composition would leave empty paper above
+     and below it; its own placement uses that height. The `tablet` entry.
+   - TALL — portrait. The sheet covers the window's height, so only a strip down its
+     middle shows (phones see roughly cqw 37–61 across and 15–67 down). The `tall` entry.
+   The `tablet` and `tall` entries hold only TALL_FIELDS (position, width, size, spacing,
+   tilt) per piece, on top of the wide ones; text, colours and which notes exist are
+   shared by all three. */
+export const SHAPE_KEYS = ['tablet', 'tall']
+export const TALL_FIELDS = ['leftCqw', 'topCqw', 'topCqh', 'widthCqw', 'size', 'lineHeight', 'rot', 'fontCqw']
+const TALL_BASE = {
+  title:           { leftCqw: 38.7, topCqw: 15.96, size: 64 },
+  cv:              { leftCqw: 38.8, topCqw: 22.8, widthCqw: 10, rot: -2 },
+  navPublications: { leftCqw: 50.6, topCqw: 23.088, size: 85 },
+  navProjects:     { leftCqw: 50.6, topCqw: 26.652, size: 85 },
+  navMisc:         { leftCqw: 50.6, topCqw: 30.215, size: 85 },
+  notesPara1:      { leftCqw: 38.3, topCqw: 33.779, widthCqw: 21.5, size: 55, lineHeight: 50, rot: 0 },
+  notesPara2:      { leftCqw: 38.3, topCqw: 40.906, widthCqw: 21.5, size: 55, lineHeight: 50, rot: 0 },
+  contactText:     { leftCqw: 38.3, topCqw: 51.596, widthCqw: 21.5, size: 48, lineHeight: 50, rot: 0 },
+  hand:            { leftCqw: 88, topCqh: 98, widthCqw: 42, rot: 0 }, // widthCqw = % of the window HEIGHT here
+}
+// Where a note added while editing the tall layout starts.
+export const NEW_TALL_NOTE = { leftCqw: 38.3, topCqw: 44.469, widthCqw: 21.5, size: 55, lineHeight: 50 }
+
+// The layout as it applies to one shape: the wide one as is, or every piece with that
+// shape's placement on top. (No shape entries in the result — it is what the scene draws.)
+export function viewFor(layout, shape) {
+  const out = {}
+  for (const [k, v] of Object.entries(layout)) {
+    if (SHAPE_KEYS.includes(k)) continue
+    out[k] = SHAPE_KEYS.includes(shape) ? { ...v, ...(layout[shape]?.[k] || {}) } : v
+  }
+  return out
+}
+
+// Apply an edit made while looking at `shape`: placement fields go to that shape's
+// layout, everything else (text, colour) is shared.
+export function applyEdit(layout, key, patch, shape) {
+  if (!SHAPE_KEYS.includes(shape)) return { ...layout, [key]: { ...layout[key], ...patch } }
+  const own = Object.fromEntries(Object.entries(patch).filter(([f]) => TALL_FIELDS.includes(f)))
+  const shared = Object.fromEntries(Object.entries(patch).filter(([f]) => !TALL_FIELDS.includes(f)))
+  return {
+    ...layout,
+    [key]: { ...layout[key], ...shared },
+    [shape]: { ...layout[shape], [key]: { ...(layout[shape]?.[key] || {}), ...own } },
+  }
+}
+
 // Ruled lines run every 48 paper units from y = 167 (sheet 1347 units wide = 100cqw), so
 // a top of (167 + 48k) / 13.47 cqw puts a text block exactly on rule k: 19.525, 23.088,
 // 26.652, 30.215, 33.779, 37.342, 40.906, 44.469, 48.033, 51.596, 55.160, …
@@ -57,6 +108,11 @@ const BASE_LAYOUT = {
   // shown big, so the box hangs well off the bottom-right: only the hand peeks in, and
   // the cut end of the arm stays off-screen wherever it travels.
   hand:               { leftCqw: 117.2, topCqh: 128.6, widthCqw: 74, rot: 0 }, // 0.6× (Nov 2026), scaled toward the bottom-right corner so the same part of it peeks in
+  // The TALL layout (see TALL_FIELDS below): only where things sit and how big they are.
+  tall: TALL_BASE,
+  // TABLET starts out exactly like the wide layout; whatever is moved at /?edit on a
+  // tablet-shaped window is stored here.
+  tablet: {},
 }
 
 /* Notes — every block of writing on the paper (the two intro paragraphs, the contact line,
@@ -133,10 +189,18 @@ function mergeLayout(base, over) {
   const out = {}
   const overNotes = over ? Object.keys(over).filter(isNoteKey) : []
   for (const k of Object.keys(base)) {
+    if (SHAPE_KEYS.includes(k)) continue
     if (isNoteKey(k) && overNotes.length && !overNotes.includes(k)) continue
     out[k] = { ...base[k], ...(over?.[k] || {}) }
   }
   for (const k of overNotes) if (!out[k]) out[k] = { ...newNote(), ...over[k] }
+  // The per-shape placements merge piece by piece (a save may hold only some of them).
+  for (const sk of SHAPE_KEYS) {
+    out[sk] = {}
+    for (const k of new Set([...Object.keys(base[sk] || {}), ...Object.keys(over?.[sk] || {})])) {
+      out[sk][k] = { ...(base[sk]?.[k] || {}), ...(over?.[sk]?.[k] || {}) }
+    }
+  }
   return out
 }
 

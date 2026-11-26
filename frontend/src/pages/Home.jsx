@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import SceneEditor from '../tools/SceneEditor'
 import CrumpleNote from '../components/CrumpleNote'
-import HomeCharacter, { ARCHIVED_LAYOUT } from '../components/HomeCharacter'
-import { loadLayout, saveLayout, DEFAULT_LAYOUT, STATIC_HAND, HAND_HOLD, isNoteKey, newNote, NOTE_PREFIX } from '../data/homeScene'
+import { loadLayout, saveLayout, DEFAULT_LAYOUT, STATIC_HAND, HAND_HOLD, isNoteKey, newNote, NOTE_PREFIX, viewFor, applyEdit, NEW_TALL_NOTE, SHAPE_KEYS } from '../data/homeScene'
 import '../styles/home.css'
 
 // Nav — written on the page with a hand-drawn arrow each (notebook-home's style).
@@ -48,13 +47,6 @@ function renderInk(text = '') {
 // line has its baselines on the rules (48 units apart). Placement is free, no snapping.
 // size / lineHeight are percentages from the editor (100 = the standard size/spacing).
 const pct = (v) => (v ?? 100) / 100
-// The card layout is only for portrait screens (and phones); landscape windows of any
-// width get the full notebook sheet.
-const COMPACT = '(width < 1100px) and (aspect-ratio < 1)'
-const PHONE = '(width < 768px)'
-
-const getLayoutMode = () => window.matchMedia(PHONE).matches ? 'phone'
-  : window.matchMedia(COMPACT).matches ? 'tablet' : 'desktop'
 
 // The hand. ANIMATED_HAND switches between the two versions:
 //   true  — frames cut from a video (see ideas/hand-crumple): clicking it reaches out to
@@ -103,18 +95,42 @@ const NB_TILT = 4 // degrees, tilted to the left
 // (and everything written on the paper shrinks with it), but the sheet no longer quite
 // covers the screen, so its ragged edges can show.
 const NB_SCALE = 1
-const NB_MAX_W = 1.29
-function notebookSheetStyle(tilt) {
+// How big the sheet must be to cover the screen: the larger of a width-driven and a
+// height-driven size (notebook-home's numbers; the sheet's ragged edges stay off-screen).
+const NB_COVER_W = 1.23465
+const NB_COVER_H = 1.85537
+// Which layout a window gets (homeScene.js): portrait → TALL; landscape squarer than
+// TABLET_BELOW (iPads held sideways are 4:3 to ≈1.44) → TABLET; anything wider → WIDE.
+const TABLET_BELOW = 1.5
+const getShape = () => {
+  const a = window.innerWidth / window.innerHeight
+  return a < 1 ? 'tall' : a < TABLET_BELOW ? 'tablet' : 'wide'
+}
+const SHAPE_LABEL = {
+  wide: 'Wide layout (landscape, 3:2 or wider)',
+  tablet: 'Tablet layout (landscape, square to 3:2 — iPads sideways)',
+  tall: 'Tall layout (portrait, incl. phones)',
+}
+// WIDE and TABLET: the sheet is sized by the window's width, so the whole composition scales with
+// it and never crops — but it may not reach the top and bottom of a squarer window
+// (below ≈ 16:10). Capped at the size it has at 16:10 (1.29 × the width), with a second
+// sheet lying underneath (.hs-undersheet) filling those gaps.
+// TALL: the sheet covers the window, sized by its height; only a strip down its middle
+// shows, which is what the tall layout is placed in.
+const NB_WIDE_MAX = 1.29
+// What a phone sees of the tall layout (≈ 9:19.5), outlined in the editor.
+const PHONE_ASPECT = 0.46
+function notebookSheetStyle(tilt, shape = 'wide') {
   const r = (tilt * Math.PI) / 180
   const c = Math.cos(r).toFixed(4)
   const s = Math.sin(r).toFixed(4)
+  const byW = `calc((100cqw * ${c} + 100cqh * ${s}) * ${NB_COVER_W})`
+  const byH = `calc((100cqw * ${s} + 100cqh * ${c}) * ${NB_COVER_H})`
+  const byHCapped = shape === 'tall' ? byH : `min(${byH}, calc(100cqw * ${NB_WIDE_MAX}))`
   return {
     left: '50%',
     top: '50%',
-    // Cover the screen — but on windows narrower than 16:10 the height term would blow
-    // the sheet up and crop the writing off the sides, so it is capped at the 16:10 size
-    // (1.29 × screen width): there the sheet's torn top/bottom edge and the desk show.
-    width: `calc(${NB_SCALE} * max(calc((100cqw * ${c} + 100cqh * ${s}) * 1.23465), min(calc((100cqw * ${s} + 100cqh * ${c}) * 1.85537), calc(100cqw * ${NB_MAX_W}))))`,
+    width: `calc(${NB_SCALE} * max(${byW}, ${byHCapped}))`,
     transform: `translate(-48.886%, -49.864%) rotate(${-tilt}deg)`,
     transformOrigin: '48.886% 49.864%',
   }
@@ -133,14 +149,12 @@ function notebookSheetStyle(tilt) {
 export default function Home() {
   const { search } = useLocation()
   const editMode = new URLSearchParams(search).has('edit')
-  const [viewportMode, setViewportMode] = useState(getLayoutMode)
-  const layoutMode = editMode ? 'desktop' : viewportMode
-  const compact = layoutMode !== 'desktop'
+  // wide | tablet | tall — which layout applies (see getShape). The editor edits that one too.
+  const [shape, setShape] = useState(getShape)
 
   const [layout, setLayout] = useState(loadLayout)
   const [selected, setSelected] = useState('title')
   const [notePhase, setNotePhase] = useState('flat') // flat | crumpled | rested (the notes paper)
-  const [pastHero, setPastHero] = useState(false) // phone: scrolled off the character screen
   const rootRef = useRef(null)
   const sceneRef = useRef(null)
   const notesRef = useRef(null)
@@ -205,7 +219,7 @@ export default function Home() {
   // (Assumes the hand is not rotated, which it isn't.)
   const gripAtRest = () => {
     const S = frontRef.current.getBoundingClientRect()
-    const w = (hd.widthCqw / 100) * S.width
+    const w = (hd.widthCqw / 100) * (shape === 'tall' ? S.height : S.width)
     const h = w * HAND_ASPECT
     return {
       x: S.left + (hd.leftCqw / 100) * S.width - w / 2 + HAND_GRIP.x * w,
@@ -226,7 +240,7 @@ export default function Home() {
   // The grab (animated hand only): reach for the middle of the note, crumple it on
   // arrival, close the fist — then hold on, following the ball (onBallMove below).
   const grabNote = async () => {
-    if (compact || handModeRef.current !== 'rest' || notePhase !== 'flat') return
+    if (handModeRef.current !== 'rest' || notePhase !== 'flat') return
     // Make sure the crumple can start the moment the hand arrives. Normally it is
     // pre-warmed already; on a very quick first click this is a brief wait.
     handModeRef.current = 'warming'
@@ -303,7 +317,7 @@ export default function Home() {
   useEffect(() => {
     const prev = prevPhaseRef.current
     prevPhaseRef.current = notePhase
-    if (ANIMATED_HAND && !compact && prev === 'rested' && notePhase === 'crumpled') releaseHand()
+    if (ANIMATED_HAND && prev === 'rested' && notePhase === 'crumpled') releaseHand()
   })
   useEffect(() => {
     if (notePhase === 'flat') {
@@ -326,7 +340,6 @@ export default function Home() {
     setHandFrame(0)
     setHandActive(false)
     setNotePhase('flat')
-    setPastHero(false)
     handRef.current?.style.removeProperty('--hand-dx')
     handRef.current?.style.removeProperty('--hand-dy')
     if (rootRef.current) rootRef.current.scrollTop = 0
@@ -336,18 +349,19 @@ export default function Home() {
       cancelAnimationFrame(handFramesRef.current)
       clearTimeout(handFallbackRef.current)
     }
-  }, [layoutMode])
+  }, [shape])
 
   useEffect(() => {
-    const queries = [window.matchMedia(COMPACT), window.matchMedia(PHONE)]
-    const onChange = () => setViewportMode(getLayoutMode())
-    queries.forEach(query => query.addEventListener('change', onChange))
-    onChange()
-    return () => queries.forEach(query => query.removeEventListener('change', onChange))
+    const onResize = () => setShape(getShape())
+    window.addEventListener('resize', onResize)
+    onResize()
+    return () => window.removeEventListener('resize', onResize)
   }, [])
 
   const round = (n) => Math.round(n * 1000) / 1000 // fine enough to read as continuous
-  const update = (key, patch) => setLayout((L) => ({ ...L, [key]: { ...L[key], ...patch } }))
+  const update = (key, patch) => setLayout((L) => applyEdit(L, key, patch, shape))
+  // What the scene draws: the layout for the current shape.
+  const view = viewFor(layout, shape)
 
   // Drag-to-move in edit mode. Top-level groups move in the stage's cqw (x) / cqh (y);
   // elements inside another (the title, notes text, memos, …) move in cqw against their
@@ -360,7 +374,7 @@ export default function Home() {
         e.preventDefault()
         e.stopPropagation()
         e.currentTarget.setPointerCapture?.(e.pointerId)
-        const el = layout[key]
+        const el = view[key]
         const parentRef = relParent(key)
         const stage = sceneRef.current?.getBoundingClientRect()
         const parentW = parentRef?.current?.getBoundingClientRect().width || 1
@@ -394,25 +408,21 @@ export default function Home() {
 
   const sel = (key) => (editMode && selected === key ? ' is-selected' : '')
 
-  const t = layout.title
-  const n = layout.notes
-  const noteKeys = Object.keys(layout).filter(isNoteKey)
-    .sort((a, b) => (layout[a].topCqw - layout[b].topCqw) || (layout[a].leftCqw - layout[b].leftCqw))
-  const cvg = layout.cv
-  const cvt = layout.cvText
-  const hd = ANIMATED_HAND ? layout.hand : STATIC_HAND
+  const t = view.title
+  const noteKeys = Object.keys(view).filter(isNoteKey)
+  const cvg = view.cv
+  const cvt = view.cvText
+  const hd = ANIMATED_HAND ? view.hand : STATIC_HAND
+  // The hand's size follows the paper: the window's width when wide, its height when
+  // tall (so in the tall layout its widthCqw is really a % of the height).
+  const handWUnit = shape === 'tall' ? 'cqh' : 'cqw'
 
   return (
     <div
       ref={rootRef}
-      data-layout={layoutMode}
-      className={`home-scene${editMode ? ' editing' : ''}${pastHero ? ' past-hero' : ''}`}
-      onScroll={(e) => {
-        const el = e.currentTarget
-        const hero = el.querySelector('.hs-hero')
-        const past = el.scrollTop > (hero?.offsetHeight || el.clientHeight) * 0.5
-        setPastHero((p) => (p === past ? p : past))
-      }}
+      data-layout="desktop"
+      data-shape={shape}
+      className={`home-scene${editMode ? ' editing' : ''}`}
       onContextMenu={(e) => {
         // Block the right-click "Save image…" menu on the artwork + title so the
         // individual pieces can't be lifted (long-press callout is disabled in CSS).
@@ -420,44 +430,34 @@ export default function Home() {
         if (!editMode && e.target.closest('img, .hs-title')) e.preventDefault()
       }}
     >
-      {!editMode && (
-        <section className="hs-hero" aria-label="Hello">
-          <HomeCharacter
-            eyeLStyle={{ left: `${ARCHIVED_LAYOUT.eyeL.leftCqw}cqw`, top: `${ARCHIVED_LAYOUT.eyeL.topCqw}cqw`, transform: `rotate(${ARCHIVED_LAYOUT.eyeL.rot}deg)` }}
-            eyeRStyle={{ left: `${ARCHIVED_LAYOUT.eyeR.leftCqw}cqw`, top: `${ARCHIVED_LAYOUT.eyeR.topCqw}cqw`, transform: `rotate(${ARCHIVED_LAYOUT.eyeR.rot}deg)` }}
-            eyeLSize={`${ARCHIVED_LAYOUT.eyeL.sizeCqw}cqw`}
-            eyeRSize={`${ARCHIVED_LAYOUT.eyeR.sizeCqw}cqw`}
-          />
-          <span className="hs-scroll-cue" aria-hidden="true" />
-        </section>
-      )}
 
       <div ref={sceneRef} className="hs-stage">
+      {/* A second crumpled sheet under the notebook page (same paper, flipped and turned
+          the other way, no rules), covering the whole window. Only seen where the page
+          doesn't reach — the top/bottom of squarer landscape windows — so no desk
+          shows there. It goes with the page when the page is crumpled. */}
+      {notePhase === 'flat' && (
+        <img
+          className="hs-undersheet"
+          src="/images/home/notebook/paper.webp"
+          alt=""
+          draggable="false"
+          style={{ ...notebookSheetStyle(-2.5, 'tall'), transform: 'translate(-50%, -50%) rotate(2.5deg) scale(-1.3, 1.3)', transformOrigin: '50% 50%' }}
+        />
+      )}
       {/* Notes: the lined-paper sheet that the whole scene is written on. Everything
           placed in cqw of this group tilts and scales with it as one piece. */}
       <div
         ref={notesRef}
         className={`hs-notes${sel('notes')}${notePhase === 'flat' ? '' : ' is-crumpled'}`}
-        style={compact
-          ? { '--x': `${n.leftCqw}cqw`, '--y': `${n.topCqh}cqh`, '--w': `${n.widthCqw}cqw`, '--rot': `${n.rot || 0}deg` }
-          : notebookSheetStyle(NB_TILT)}
+        style={notebookSheetStyle(NB_TILT, shape)}
       >
         {/* Everything printed on the paper lives in this inner box. It has the same
             geometry as .hs-notes (so the cqw-placed children are unaffected) but carries
             none of the group's transform — which is what CrumpleNote rasterises,
             un-rotated. The title is in here too: it is written on the sheet, so it
             crumples away with it. */}
-        <div
-          ref={notesInnerRef}
-          className="hs-notes-inner"
-          onClick={(e) => {
-            // The hand is the crumple control now — but it is hidden in the phone
-            // layout (see home.css), so there the paper keeps its tap. Links keep their
-            // own click; the editor is left alone entirely.
-            if (editMode || e.target.closest('a, button')) return
-            if (compact) crumpleRef.current?.crumple()
-          }}
-        >
+        <div ref={notesInnerRef} className="hs-notes-inner">
         {/* Paper photo with its rules removed, plus the rules redrawn as vectors on top
             (from the notebook-home pipeline), so the lines stay sharp at any size. */}
         <img className="hs-notes-bg" src="/images/home/notebook/paper.webp" alt="" draggable="false" />
@@ -477,14 +477,9 @@ export default function Home() {
         </h1>
 
         {/* Notes — every block of writing (the intro, the contact line, anything added
-            at /?edit). Desk: each placed on the paper. Compact: one column, in reading
-            order (top to bottom, then left to right). */}
-        {compact ? (
-          <div className="hs-live-copy hs-ink">
-            {noteKeys.map((k) => <p key={k} style={{ color: layout[k].color }}>{renderInk(layout[k].text)}</p>)}
-          </div>
-        ) : noteKeys.map((k) => {
-          const nt = layout[k]
+            at /?edit), each placed on the paper. */}
+        {noteKeys.map((k) => {
+          const nt = view[k]
           return (
             <p
               key={k}
@@ -531,9 +526,7 @@ export default function Home() {
               <li
                 key={l.to}
                 className={`hs-navitem hs-ink${sel(l.key)}`}
-                style={compact
-                  ? { color: layout[l.key].color }
-                  : { left: `${layout[l.key].leftCqw}cqw`, top: `${layout[l.key].topCqw}cqw`, transform: `rotate(${layout[l.key].rot || 0}deg)`, color: layout[l.key].color, '--s': pct(layout[l.key].size) }}
+                style={{ left: `${view[l.key].leftCqw}cqw`, top: `${view[l.key].topCqw}cqw`, transform: `rotate(${view[l.key].rot || 0}deg)`, color: view[l.key].color, '--s': pct(view[l.key].size) }}
                 {...dragProps(l.key)}
               >
                 <Link to={l.to} onClick={(e) => { if (editMode) e.preventDefault() }}>
@@ -549,22 +542,36 @@ export default function Home() {
         </nav>
 
         </div>
-
-        {/* Tap affordance for the phone layout, where the hand is not shown. Hidden on
-            desktop in CSS — there the hand's own hover is the affordance. Outside
-            .hs-notes-inner so it never gets baked into the snapshot. */}
-        {!editMode && <button type="button" className="hs-notes-hint" onClick={() => crumpleRef.current?.crumple()}>crumple me</button>}
       </div>
 
       {/* Where the crumpled ball lands when the animated hand carries it off (CrumpleNote
           rests it ON this point, and the fist follows the ball there). Invisible. */}
-      {ANIMATED_HAND && !compact && (
+      {ANIMATED_HAND && (
         <span
           ref={ballRestRef}
           className="hs-ball-rest"
           style={{ left: `${HAND_HOLD.leftCqw}cqw`, top: `${HAND_HOLD.topCqh}cqh` }}
           aria-hidden="true"
         />
+      )}
+
+      {/* Editing the tablet layout: the band every tablet-shaped window shows. The sheet
+          scales with the window's width here, so the widest tablet shape (3:2) sees the
+          least height — keep things inside this box and every tablet shows them; the
+          paper above and below it only shows on squarer windows. */}
+      {editMode && shape === 'tablet' && (
+        <div className="hs-tablet-guide" style={{ height: `calc(100cqw / ${TABLET_BELOW})` }} aria-hidden="true">
+          <span>tablet — always visible inside this box</span>
+        </div>
+      )}
+
+      {/* Editing the tall layout: what a phone screen shows of it. The sheet scales with
+          the window's height here, so this strip is the same part of the paper on any
+          tall window — keep things inside it and they show on phones too. */}
+      {editMode && shape === 'tall' && (
+        <div className="hs-phone-guide" style={{ width: `calc(100cqh * ${PHONE_ASPECT})` }} aria-hidden="true">
+          <span>phone</span>
+        </div>
       )}
 
       </div>
@@ -594,7 +601,7 @@ export default function Home() {
             type="button"
             ref={handRef}
             className={`hs-hand hs-hand--animated${sel('hand')}${handActive ? ' is-active' : ''}`}
-            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': `${hd.widthCqw}cqw`, '--rot': `${hd.rot || 0}deg` }}
+            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': `${hd.widthCqw}${handWUnit}`, '--rot': `${hd.rot || 0}deg` }}
             aria-label={notePhase === 'flat' ? 'Screw up the note' : 'Smooth the note back out'}
             onClick={() => {
               if (editMode) return
@@ -623,7 +630,7 @@ export default function Home() {
           <button
             type="button"
             className={`hs-hand${sel('hand')}`}
-            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': `${hd.widthCqw}cqw`, '--rot': `${hd.rot || 0}deg` }}
+            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': `${hd.widthCqw}${handWUnit}`, '--rot': `${hd.rot || 0}deg` }}
             aria-label="Screw up the note"
             onClick={() => { if (!editMode) crumpleRef.current?.crumple() }}
             {...dragProps('hand')}
@@ -635,12 +642,12 @@ export default function Home() {
 
       {!editMode && (
         <CrumpleNote
-          key={layoutMode}
+          key={shape}
           ref={crumpleRef}
           sourceRef={notesInnerRef}
           onPhaseChange={setNotePhase}
           restHint="put it back?"
-          {...(ANIMATED_HAND && !compact && {
+          {...(ANIMATED_HAND && {
             restRef: ballRestRef,
             restAt: 'centre',
             ballScale: HAND_BALL_SCALE,
@@ -651,7 +658,8 @@ export default function Home() {
 
       {editMode && (
         <SceneEditor
-          layout={layout}
+          layout={view}
+          shapeLabel={SHAPE_LABEL[shape]}
           selected={selected}
           onSelect={setSelected}
           onChange={update}
@@ -661,13 +669,22 @@ export default function Home() {
           onDefaults={() => setLayout(structuredClone(DEFAULT_LAYOUT))}
           onAddNote={() => {
             const key = `${NOTE_PREFIX}${Date.now().toString(36)}`
-            setLayout((L) => ({ ...L, [key]: newNote() }))
+            setLayout((L) => ({
+              ...L,
+              [key]: newNote(),
+              tall: { ...L.tall, [key]: { ...NEW_TALL_NOTE } }, // phones: start inside the phone strip
+            }))
             setSelected(key)
           }}
           onDeleteNote={(key) => {
             setLayout((L) => {
               const { [key]: _gone, ...rest } = L
-              return rest
+              const out = { ...rest }
+              for (const sk of SHAPE_KEYS) {
+                const { [key]: _gone2, ...keep } = L[sk] || {}
+                out[sk] = keep
+              }
+              return out
             })
             setSelected('title')
           }}

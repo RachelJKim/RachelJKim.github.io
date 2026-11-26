@@ -11,6 +11,12 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  /* Stop mobile browsers (iOS Safari/Chrome "text autosizing") from enlarging text on
+     their own: Home sizes its writing to the paper, so inflated text overflows the
+     layout and runs into the lines below. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 a {

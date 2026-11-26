@@ -78,9 +78,6 @@ body.home-scene-body {
 }
 
 /* Phone only — the character screen and its scroll cue. Off on the desk. */
-.hs-hero,
-.hs-scroll-cue { display: none; }
-
 .hs-section { display: contents; }
 
 /* ---------- Ink: everything written on the paper ----------
@@ -129,8 +126,8 @@ body.home-scene-body {
 
 /* ---------- Character ----------
    The sketched monitor, its googly eyes and the caption live in
-   components/HomeCharacter.jsx + styles/home-character.css. The desk no longer shows
-   them; they are the first screen of the phone home (.hs-hero, phone block below). */
+   components/HomeCharacter.jsx + styles/home-character.css. Home no longer shows
+   them (Nov 2026: phones get the tall notebook layout instead of the character screen). */
 /* Discourage lifting the individual artwork/title: no iOS long-press "Save Image"
    callout, no drag ghost, and no text selection on the title. Right-click is blocked
    in Home.jsx (onContextMenu). */
@@ -162,7 +159,6 @@ body.home-scene-body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hs-scroll-cue::after { animation: none; }
   .home-scene .hs-notes,
   .home-scene .hs-hand { animation: none; }
 }
@@ -192,8 +188,7 @@ body.home-scene-body {
    not `display` — it must keep occupying layout so the 3D sheet knows where to
    land when it comes back. Only the paper itself hides: the nav strips are siblings
    of .hs-notes-inner precisely so they stay put while the note is balled up. */
-.hs-notes.is-crumpled .hs-notes-inner,
-.hs-notes.is-crumpled .hs-notes-hint { visibility: hidden; }
+.hs-notes.is-crumpled .hs-notes-inner { visibility: hidden; }
 
 .hs-notes-bg {
   display: block;
@@ -430,219 +425,29 @@ body.home-scene-body {
   .home-scene:not(.editing) .hs-hand--animated:has(.hs-hand-hit:hover) { --hand-scale: 1; }
 }
 
-/* "crumple me" — the phone's tap affordance, where the hand is not on screen. Desktop
-   gets the hand's own hover instead, so it is hidden here and turned on in the phone
-   block below. */
-.hs-notes-hint { display: none; }
-
-.hs-live-copy {
-  display: none;
-}
-
-.home-scene:not([data-layout="desktop"]) {
-  --stage-top: 0px;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-stage {
-  width: 100%;
-  aspect-ratio: auto;
-  container-type: normal;
-  overflow: visible;
-  padding: clamp(16px, 4vw, 40px);
-  box-sizing: border-box;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-notes {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
-  transform: none;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
-  padding-bottom: 24px;
-  box-sizing: border-box;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-notes-inner {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-row: 2;
-  grid-template-columns: minmax(160px, 0.7fr) minmax(0, 1.3fr);
-  align-items: start;
-  gap: 24px 32px;
-  padding: clamp(24px, 5vw, 48px);
-  box-sizing: border-box;
-  isolation: isolate;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-notes-bg,
-.home-scene:not([data-layout="desktop"]) .hs-notes-lines {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: -1;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-title {
-  position: relative;
-  left: auto !important;
-  top: auto !important;
-  grid-column: 1 / -1;
-  font-size: clamp(48px, 8vw, 76px) !important;
-  transform: none !important;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-cv {
-  position: relative;
-  grid-column: 1;
-  grid-row: 2;
-  left: auto !important;
-  top: auto !important;
-  width: min(100%, 220px) !important;
-  justify-self: center;
-  transform: rotate(-2deg) !important;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-cv-text {
-  font-size: clamp(10px, 5cqw, 12px) !important;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-live-copy {
-  display: grid;
-  grid-column: 2;
-  grid-row: 2;
-  gap: 20px;
-  min-width: 0;
-  font-weight: 400;
-  font-size: clamp(18px, 2.2vw, 22px);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.hs-live-copy p {
-  margin: 0;
-}
-
-.hs-live-copy a {
-  display: inline-block;
-  min-height: 44px;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 7px 0;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-title {
-  padding-top: 0;
-  line-height: 1.1;
-}
-
-/* Compact: the nav flows under the writing as one row of arrow links. */
-.home-scene:not([data-layout="desktop"]) .hs-nav {
-  display: block;
-  grid-column: 1 / -1;
-  grid-row: 3;
-}
-.home-scene:not([data-layout="desktop"]) .hs-nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 32px;
-  margin: 0;
-  padding: 0;
-}
-.home-scene:not([data-layout="desktop"]) .hs-navitem {
-  position: relative;
-  margin-top: 0;
-  font-size: clamp(22px, 3vw, 28px);
-  line-height: 1.5;
-}
-.home-scene:not([data-layout="desktop"]) .hs-nav a {
-  display: inline-block;
-  min-height: 44px;
-  padding: 4px 0;
-  box-sizing: border-box;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-stage--front {
-  display: none;
-}
-
-.home-scene:not([data-layout="desktop"]) .hs-notes-hint {
-  display: block;
-  grid-column: 1 / -1;
-  justify-self: center;
-  min-height: 44px;
-  padding: 8px 16px;
-  font-family: var(--font-hand);
-  font-weight: 600;
-  font-size: 24px;
-  color: #1f2f6e;
-  background: none;
-  border: 0;
-  border-radius: 0;
-}
-
-.home-scene .hs-cv:focus-visible,
-.home-scene .hs-live-copy a:focus-visible,
-.home-scene .hs-notes-hint:focus-visible {
+.home-scene .hs-cv:focus-visible {
   outline: 2px solid #141414;
   outline-offset: 3px;
 }
 
-.home-scene[data-layout="phone"] .hs-hero {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 32px;
-  min-height: 100svh;
-  padding: 48px 24px;
-  box-sizing: border-box;
+/* Editing the tall layout: the strip of paper a phone shows (Home.jsx). */
+.hs-phone-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  border-left: 2px dashed rgba(194, 51, 77, 0.7);
+  border-right: 2px dashed rgba(194, 51, 77, 0.7);
+  pointer-events: none;
 }
-
-.home-scene[data-layout="phone"] .hs-scroll-cue {
-  display: block;
-  width: 18px;
-  height: 18px;
-  border-right: 2px solid #777;
-  border-bottom: 2px solid #777;
-  transform: rotate(45deg);
-}
-
-.home-scene[data-layout="phone"].past-hero .hs-scroll-cue {
-  opacity: 0;
-}
-
-.home-scene[data-layout="phone"] .hs-notes {
-  gap: 12px;
-}
-
-.home-scene[data-layout="phone"] .hs-notes-inner {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
-  padding: 28px 20px;
-}
-
-.home-scene[data-layout="phone"] .hs-cv {
-  grid-column: 1;
-  grid-row: 2;
-  width: min(70%, 220px) !important;
-}
-
-.home-scene[data-layout="phone"] .hs-live-copy {
-  grid-column: 1;
-  grid-row: 3;
-}
-
-.home-scene[data-layout="phone"] .hs-nav {
-  grid-column: 1;
-  grid-row: 4;
+.hs-phone-guide span {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font: 600 12px/1 system-ui, sans-serif;
+  color: rgba(194, 51, 77, 0.9);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -653,14 +458,32 @@ body.home-scene-body {
   }
 }
 
-/* Portrait tablets: the sheet is a card lying on the same desk as the desktop scene,
-   centred on the screen instead of floating at the top of a white page. */
-.home-scene[data-layout="tablet"] {
-  background: #e4e0d8;
+/* The sheet under the notebook page (Home.jsx). Plain paper, a touch darker so the
+   page on top reads as the nearer sheet. */
+.hs-undersheet {
+  position: absolute;
+  display: block;
+  height: auto;
+  pointer-events: none;
+  filter: brightness(0.96);
 }
-.home-scene[data-layout="tablet"] .hs-stage {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+
+/* Editing the tablet layout: the band every tablet-shaped window shows (Home.jsx). */
+.hs-tablet-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  border-top: 2px dashed rgba(194, 51, 77, 0.7);
+  border-bottom: 2px dashed rgba(194, 51, 77, 0.7);
+  pointer-events: none;
+}
+.hs-tablet-guide span {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font: 600 12px/1 system-ui, sans-serif;
+  color: rgba(194, 51, 77, 0.9);
 }
