@@ -5,6 +5,7 @@ import Publications from './pages/Publications'
 import Projects from './pages/Projects'
 import About from './pages/About'
 import Misc from './pages/Misc'
+import News from './pages/News'
 
 export default function App() {
   const location = useLocation()
@@ -14,7 +15,8 @@ export default function App() {
     location.pathname === '/about' ||
     location.pathname === '/publications' ||
     location.pathname === '/projects' ||
-    location.pathname === '/misc'
+    location.pathname === '/misc' ||
+    location.pathname === '/news'
 
   return (
     <>
@@ -30,6 +32,7 @@ export default function App() {
             <Route path="/projects" element={<Projects />} />
             <Route path="/about" element={<About />} />
             <Route path="/misc" element={<Misc />} />
+            <Route path="/news" element={<News />} />
           </Routes>
         </div>
       </main>

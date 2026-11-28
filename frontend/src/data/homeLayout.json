@@ -13,7 +13,7 @@
     "rot": -9
   },
   "notesPara1": {
-    "text": "I am a master's student at, [HCITechLab](https://hcitech.org/), KAIST. \n— I research and prototype new interactive systems :)",
+    "text": "I am a master's student at [HCITechLab](https://hcitech.org/), KAIST. \n— I research and prototype new interactive systems :)",
     "leftCqw": 35.067,
     "topCqw": 29.875,
     "widthCqw": 31.5,
@@ -23,7 +23,7 @@
     "color": "#000000"
   },
   "notesPara2": {
-    "text": "— I'm especially interested in how future interfaces can reshape the way we perceive and interact with the world.\n— Beyond research, I enjoy bringing our inner experiences into tangible, shareable forms.",
+    "text": "— I'm especially interested in how future interfaces can reshape the way we perceive and interact with the world.\n— Beyond research, I enjoy bringing our subjective experiences into tangible, shareable forms.",
     "leftCqw": 35.095,
     "topCqw": 36.731,
     "widthCqw": 35,
@@ -33,13 +33,13 @@
     "color": "#000000"
   },
   "contactText": {
-    "text": "Email: [luxo@racheljk.me](mailto:luxo@racheljk.me)\n[LinkedIn](https://www.linkedin.com/in/rachel-kim-925366323/), [GitHub](https://github.com/RachelJKim), [Google Scholar](https://scholar.google.com/citations?user=MHj2MAoAAAAJ), or [X](https://x.com/Rachel_JKim).",
-    "leftCqw": 14.182,
-    "topCqw": 52.115,
-    "widthCqw": 40,
+    "text": "[luxo@racheljk.me](mailto:luxo@racheljk.me)",
+    "leftCqw": 13.336,
+    "topCqw": 52.584,
+    "widthCqw": 8.63,
     "size": 60,
     "lineHeight": 55,
-    "rot": 0.5,
+    "rot": -2,
     "color": "#707070"
   },
   "cv": {
@@ -76,11 +76,48 @@
     "rot": 0,
     "color": "#1f2f6e"
   },
+  "navNews": {
+    "leftCqw": 72.612,
+    "topCqw": 21.315,
+    "size": 150,
+    "rot": 0,
+    "color": "#1f2f6e"
+  },
   "hand": {
     "leftCqw": 98.675,
     "topCqh": 97.861,
     "widthCqw": 37.5,
     "rot": 0
+  },
+  "note_linkedin": {
+    "text": "[LinkedIn](https://www.linkedin.com/in/rachel-kim-925366323/)",
+    "leftCqw": 21.539,
+    "topCqw": 52.326,
+    "widthCqw": 5.06,
+    "size": 60,
+    "lineHeight": 55,
+    "rot": -2.5,
+    "color": "#707070"
+  },
+  "note_github": {
+    "text": "[GitHub](https://github.com/RachelJKim)",
+    "leftCqw": 26.042,
+    "topCqw": 52.249,
+    "widthCqw": 4.58,
+    "size": 60,
+    "lineHeight": 55,
+    "rot": 0.5,
+    "color": "#707070"
+  },
+  "note_scholar": {
+    "text": "[Google Scholar](https://scholar.google.com/citations?user=MHj2MAoAAAAJ)",
+    "leftCqw": 30.322,
+    "topCqw": 52.088,
+    "widthCqw": 7.71,
+    "size": 60,
+    "lineHeight": 55,
+    "rot": -1,
+    "color": "#707070"
   },
   "tablet": {
     "title": {
@@ -104,12 +141,44 @@
       "size": 80
     },
     "contactText": {
-      "leftCqw": 15.256,
-      "topCqw": 52.006
+      "leftCqw": 13.172,
+      "topCqw": 51.998,
+      "rot": 0.5,
+      "lineHeight": 60,
+      "widthCqw": 9.26,
+      "size": 65
     },
     "hand": {
       "leftCqw": 90.626,
       "topCqh": 91.305
+    },
+    "navNews": {
+      "leftCqw": 72.725,
+      "topCqw": 21.482
+    },
+    "note_linkedin": {
+      "leftCqw": 21.857,
+      "topCqw": 52.074,
+      "rot": 0.5,
+      "lineHeight": 60,
+      "widthCqw": 5.34,
+      "size": 65
+    },
+    "note_github": {
+      "leftCqw": 26.699,
+      "topCqw": 52.116,
+      "rot": 0.5,
+      "lineHeight": 60,
+      "widthCqw": 4.81,
+      "size": 65
+    },
+    "note_scholar": {
+      "leftCqw": 31.003,
+      "topCqw": 52.154,
+      "rot": 0.5,
+      "lineHeight": 60,
+      "widthCqw": 8.19,
+      "size": 65
     }
   },
   "tall": {
@@ -126,20 +195,20 @@
       "rot": 2
     },
     "navPublications": {
-      "leftCqw": 52.907,
-      "topCqw": 25.284,
+      "leftCqw": 53.948,
+      "topCqw": 27.781,
       "size": 95,
       "rot": 1.5
     },
     "navProjects": {
-      "leftCqw": 53.355,
-      "topCqw": 28.895,
+      "leftCqw": 54.37,
+      "topCqw": 31.065,
       "size": 95,
       "rot": 1.5
     },
     "navMisc": {
-      "leftCqw": 54.042,
-      "topCqw": 32.558,
+      "leftCqw": 55.479,
+      "topCqw": 33.78,
       "size": 95,
       "rot": 1.5
     },
@@ -160,9 +229,9 @@
       "rot": 0
     },
     "contactText": {
-      "leftCqw": 51.645,
-      "topCqw": 37.891,
-      "widthCqw": 34,
+      "leftCqw": 52.244,
+      "topCqw": 37.576,
+      "widthCqw": 7.08,
       "size": 47,
       "lineHeight": 60,
       "rot": 0.5
@@ -172,6 +241,36 @@
       "topCqh": 94.177,
       "widthCqw": 44,
       "rot": 0
+    },
+    "navNews": {
+      "leftCqw": 54.797,
+      "topCqw": 24.996,
+      "size": 95,
+      "rot": 0
+    },
+    "note_linkedin": {
+      "leftCqw": 58.528,
+      "topCqw": 37.631,
+      "widthCqw": 4.25,
+      "size": 47,
+      "lineHeight": 60,
+      "rot": 0.5
+    },
+    "note_github": {
+      "leftCqw": 61.984,
+      "topCqw": 37.661,
+      "widthCqw": 3.94,
+      "size": 47,
+      "lineHeight": 60,
+      "rot": 0.5
+    },
+    "note_scholar": {
+      "leftCqw": 65.126,
+      "topCqw": 37.689,
+      "widthCqw": 6.37,
+      "size": 47,
+      "lineHeight": 60,
+      "rot": 0.5
     }
   }
 }

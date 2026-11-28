@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import SceneEditor from '../tools/SceneEditor'
 import CrumpleNote from '../components/CrumpleNote'
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, STATIC_HAND, HAND_HOLD, isNoteKey, newNote, NOTE_PREFIX, viewFor, applyEdit, NEW_TALL_NOTE, SHAPE_KEYS } from '../data/homeScene'
@@ -10,8 +10,9 @@ const NAV_LINKS = [
   { key: 'navProjects', label: 'projects', to: '/projects' },
   { key: 'navPublications', label: 'publications', to: '/publications' },
   { key: 'navMisc', label: 'misc', to: '/misc' },
+  { key: 'navNews', label: 'news', to: '/news' },
 ]
-// Hand-drawn arrows, slightly different each line, like real handwriting.
+// Hand-drawn arrows, slightly different each line, like real handwriting (reused in turn).
 const ARROWS = [
   ['M2 11.5 C 9 10.2, 17 11.8, 29 10.4', 'M22.5 4.5 C 25.5 7, 27.5 8.6, 30.5 10.2 C 27.4 12.1, 25 13.9, 22.8 16.4'],
   ['M2 10.8 C 10 11.6, 18 10.2, 29 10.9', 'M23 5 C 25.8 7.3, 27.9 8.9, 30.4 10.8 C 27.6 12.6, 25.2 14.2, 23.4 16.8'],
@@ -23,9 +24,26 @@ const ARROWS = [
 // line of its own. External links open in a new tab; mailto: and site links don't.
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
 const keepSmileys = (str) => str.replace(/ (?=[:;]-?[()DPp](?![\w]))/g, '\u00a0')
+// A line that starts with a dash ("—" or "–", with or without a space after it, or "- ")
+// is a list item: the dash hangs in the margin and wrapped lines indent to the text
+// after it.
+const DASH_ITEM = /^\s*(?:([—–])\s*|(-)\s+)/
 function renderInk(text = '') {
-  return text.split('\n').flatMap((line, li) => {
-    const out = li ? [<br key={`br${li}`} />] : []
+  return text.split('\n').map((line, li) => {
+    const m = line.match(DASH_ITEM)
+    if (m) {
+      return (
+        <span key={li} className="hs-item">
+          <span className="hs-bullet">{m[1] || m[2]}</span>
+          {inkLine(line.slice(m[0].length), li)}
+        </span>
+      )
+    }
+    return <span key={li} className="hs-line">{line ? inkLine(line, li) : '\u00a0'}</span>
+  })
+}
+function inkLine(line, li) {
+    const out = []
     let last = 0
     for (const m of line.matchAll(LINK)) {
       if (m.index > last) out.push(keepSmileys(line.slice(last, m.index)))
@@ -40,11 +58,11 @@ function renderInk(text = '') {
     }
     if (last < line.length) out.push(keepSmileys(line.slice(last)))
     return out
-  })
 }
 
 // Text is sized in paper units (1/1347 of the sheet) so that a block placed on a ruled
-// line has its baselines on the rules (48 units apart). Placement is free, no snapping.
+// line has its baselines on the rules (48 units apart). Placement is free, no snapping
+// (the rules sit every ≈48 units from y = 167; see homeScene.js).
 // size / lineHeight are percentages from the editor (100 = the standard size/spacing).
 const pct = (v) => (v ?? 100) / 100
 
@@ -76,6 +94,17 @@ const HAND_REACH_FRAME = 6     // how far the fingers have curled on arrival
 // Letting go when the note is smoothed out: the fist opens and the hand slides home.
 const HAND_OPEN_MS = 900
 const HAND_RELEASE_MS = 750
+// Sliding in from out of sight to its peeking spot (matches .hs-hand's transition).
+const HAND_PEEK_MS = 220
+// A beat before it leaves when the pointer leaves the nav/hand — just long enough that
+// moving from one nav link to the next doesn't make it twitch. Moving onto the hand
+// while it slides away brings it back.
+const HAND_PEEK_LINGER_MS = 60
+// Leaving through the nav: the page is crumpled (by the hand, or on its own on phones),
+// then the whole home fades out before the next page opens. If the crumple can't run
+// (no WebGL, say), the page opens anyway after LEAVE_FALLBACK_MS.
+const LEAVE_FADE_MS = 380
+const LEAVE_FALLBACK_MS = 3200
 // The ball, shrunk so it fits the fist and lands in it (CrumpleNote's ballScale).
 const HAND_BALL_SCALE = 0.48 // 0.8 × the hand's 0.6 shrink, so the ball still fits the fist
 
@@ -148,6 +177,7 @@ function notebookSheetStyle(tilt, shape = 'wide') {
    with it as one composition. */
 export default function Home() {
   const { search } = useLocation()
+  const navigate = useNavigate()
   const editMode = new URLSearchParams(search).has('edit')
   // wide | tablet | tall — which layout applies (see getShape). The editor edits that one too.
   const [shape, setShape] = useState(getShape)
@@ -164,6 +194,31 @@ export default function Home() {
   const crumpleRef = useRef(null)
   const [handFrame, setHandFrame] = useState(0) // 0 = open hand … HAND_FRAMES-1 = fist
   const [handActive, setHandActive] = useState(false) // away from its resting spot
+  // The hand stays out of sight until it's wanted: it peeks in from the corner while a
+  // nav link (or the hand itself) is hovered or focused, and you click it to crumple the
+  // page.
+  const [handPeek, setHandPeekState] = useState(false)
+  const handPeekRef = useRef(false)
+  const peekTimerRef = useRef(0)
+  const setHandPeek = (v) => {
+    clearTimeout(peekTimerRef.current)
+    handPeekRef.current = v
+    setHandPeekState(v)
+  }
+  const peekIn = () => { if (!editMode) setHandPeek(true) }
+  const peekOut = () => {
+    if (editMode) return
+    clearTimeout(peekTimerRef.current)
+    peekTimerRef.current = setTimeout(() => {
+      if (handModeRef.current === 'rest') setHandPeek(false)
+    }, HAND_PEEK_LINGER_MS)
+  }
+  const peekHandlers = {
+    onPointerEnter: (e) => { if (e.pointerType === 'mouse') peekIn() },
+    onPointerLeave: (e) => { if (e.pointerType === 'mouse') peekOut() },
+    onFocus: peekIn,
+    onBlur: peekOut,
+  }
   // A ref, not state: the grab runs across awaits and frames, and must see the sprite
   // become ready mid-way rather than the value from when it was clicked.
   const handSpriteReadyRef = useRef(false)
@@ -178,13 +233,16 @@ export default function Home() {
   const handOffsetRef = useRef({ x: 0, y: 0 })
   const lastBallMoveRef = useRef(0)
   const prevPhaseRef = useRef('flat')
+  // Where a nav click is heading while the page is crumpled away (null = staying).
+  const leavingToRef = useRef(null)
+  const leaveTimersRef = useRef([])
 
   // Elements positioned in cqw *inside* another element drag relative to that
   // parent's width (rather than in vw/vh against the viewport). Everything on the
   // paper is relative to the notes; only the notes group and the hand sit on the stage.
   const REL_PARENT = {
     title: notesRef, cv: notesRef, cvText: cvRef,
-    navProjects: notesRef, navPublications: notesRef, navMisc: notesRef,
+    navProjects: notesRef, navPublications: notesRef, navMisc: notesRef, navNews: notesRef,
   }
   const relParent = (key) => (isNoteKey(key) ? notesRef : REL_PARENT[key])
 
@@ -254,12 +312,21 @@ export default function Home() {
     }
     if (generation !== handGenerationRef.current) return
     if (!engine) { handModeRef.current = 'rest'; return }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // On touch there was no hover: bring the hand into view first, then reach.
+    if (!handPeekRef.current) {
+      setHandPeek(true)
+      if (!reduced) {
+        await new Promise((res) => setTimeout(res, HAND_PEEK_MS))
+        if (generation !== handGenerationRef.current) return
+      }
+    }
     const r = notesRef.current.getBoundingClientRect()
     const rest = gripAtRest()
     const to = { x: r.left + r.width / 2 - rest.x, y: r.top + r.height / 2 - rest.y }
     setHandActive(true)
     lastBallMoveRef.current = 0
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (reduced) {
       handModeRef.current = 'holding'
       if (handSpriteReadyRef.current) setHandFrame(HAND_FRAMES - 1)
       crumpleRef.current?.crumple()
@@ -297,7 +364,7 @@ export default function Home() {
     playFrames(HAND_FRAMES - 1, 0, HAND_OPEN_MS)
     const from = handOffsetRef.current
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setHandOffset(0, 0); setHandFrame(0); handModeRef.current = 'rest'; setHandActive(false)
+      setHandOffset(0, 0); setHandFrame(0); handModeRef.current = 'rest'; setHandActive(false); setHandPeek(false)
       return
     }
     const t0 = performance.now()
@@ -308,9 +375,38 @@ export default function Home() {
       if (k < 1) { handAnimRef.current = requestAnimationFrame(step); return }
       handModeRef.current = 'rest'
       setHandActive(false)
+      setHandPeek(false)
     }
     handAnimRef.current = requestAnimationFrame(step)
   }
+
+  // Nav click: crumple the page, then fade the home out and open the page.
+  const finishLeaving = () => {
+    const to = leavingToRef.current
+    if (!to || document.body.classList.contains('hs-leaving')) return
+    document.body.classList.add('hs-leaving')
+    leaveTimersRef.current.push(setTimeout(() => navigate(to), LEAVE_FADE_MS))
+  }
+  const leaveTo = (to) => {
+    if (leavingToRef.current) return
+    leavingToRef.current = to
+    setHandPeek(false)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || notePhase !== 'flat') {
+      finishLeaving()
+      return
+    }
+    if (handRef.current) grabNote()
+    else crumpleRef.current?.crumple()
+    leaveTimersRef.current.push(setTimeout(finishLeaving, LEAVE_FALLBACK_MS))
+  }
+  // The crumpled ball has come to rest (in the fist, or on its own): go.
+  useEffect(() => {
+    if (notePhase === 'rested' && leavingToRef.current) finishLeaving()
+  })
+  useEffect(() => () => {
+    leaveTimersRef.current.forEach(clearTimeout)
+    document.body.classList.remove('hs-leaving')
+  }, [])
 
   // Let go as the note is smoothed back out (rested → crumpled), however the restore
   // was started — clicking the ball or the fist.
@@ -330,6 +426,7 @@ export default function Home() {
       handRef.current?.style.removeProperty('--hand-dy')
       setHandFrame(0)
       setHandActive(false)
+      setHandPeek(false)
     }
   }, [notePhase])
   useEffect(() => {
@@ -339,12 +436,14 @@ export default function Home() {
     prevPhaseRef.current = 'flat'
     setHandFrame(0)
     setHandActive(false)
+    setHandPeek(false)
     setNotePhase('flat')
     handRef.current?.style.removeProperty('--hand-dx')
     handRef.current?.style.removeProperty('--hand-dy')
     if (rootRef.current) rootRef.current.scrollTop = 0
     return () => {
       handGenerationRef.current += 1
+      clearTimeout(peekTimerRef.current)
       cancelAnimationFrame(handAnimRef.current)
       cancelAnimationFrame(handFramesRef.current)
       clearTimeout(handFallbackRef.current)
@@ -413,6 +512,15 @@ export default function Home() {
   const cvg = view.cv
   const cvt = view.cvText
   const hd = ANIMATED_HAND ? view.hand : STATIC_HAND
+  // A note's placement (also used by its crease wash).
+  const noteStyle = (nt) => ({
+    left: `${nt.leftCqw}cqw`,
+    top: `${nt.topCqw}cqw`,
+    width: `${nt.widthCqw}cqw`,
+    transform: `rotate(${nt.rot || 0}deg)`,
+    '--s': pct(nt.size),
+    '--lh': pct(nt.lineHeight),
+  })
   // The hand's size follows the paper: the window's width when wide, its height when
   // tall (so in the tall layout its widthCqw is really a % of the height).
   const handWUnit = shape === 'tall' ? 'cqh' : 'cqw'
@@ -461,6 +569,14 @@ export default function Home() {
         {/* Paper photo with its rules removed, plus the rules redrawn as vectors on top
             (from the notebook-home pipeline), so the lines stay sharp at any size. */}
         <img className="hs-notes-bg" src="/images/home/notebook/paper.webp" alt="" draggable="false" />
+        {/* Under the writing, the paper's creases are softened (an invisible copy of each
+            block with a blurred white wash), so deep folds don't read as smudges behind
+            the thin ink. Below the rules, which stay crisp. */}
+        {noteKeys.map((k) => (
+          <p key={`calm-${k}`} className="hs-text hs-calm" style={noteStyle(view[k])} aria-hidden="true" inert>
+            {renderInk(view[k].text)}
+          </p>
+        ))}
         <img className="hs-notes-lines" src="/images/home/notebook/lines.svg" alt="" draggable="false" />
 
         {/* Everything written on the page is ink in one hand (Edu NSW ACT Foundation), sized in paper
@@ -484,7 +600,8 @@ export default function Home() {
             <p
               key={k}
               className={`hs-text hs-ink${sel(k)}`}
-              style={{ left: `${nt.leftCqw}cqw`, top: `${nt.topCqw}cqw`, width: `${nt.widthCqw}cqw`, transform: `rotate(${nt.rot || 0}deg)`, color: nt.color, '--s': pct(nt.size), '--lh': pct(nt.lineHeight) }}
+              data-note={k}
+              style={{ ...noteStyle(nt), color: nt.color }}
               onClickCapture={(e) => { if (editMode) e.preventDefault() }}
               {...dragProps(k)}
             >
@@ -529,7 +646,17 @@ export default function Home() {
                 style={{ left: `${view[l.key].leftCqw}cqw`, top: `${view[l.key].topCqw}cqw`, transform: `rotate(${view[l.key].rot || 0}deg)`, color: view[l.key].color, '--s': pct(view[l.key].size) }}
                 {...dragProps(l.key)}
               >
-                <Link to={l.to} onClick={(e) => { if (editMode) e.preventDefault() }}>
+                <Link
+                  to={l.to}
+                  onClick={(e) => {
+                    if (editMode) { e.preventDefault(); return }
+                    // Let a new-tab / new-window click through as a normal link.
+                    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                    e.preventDefault()
+                    leaveTo(l.to)
+                  }}
+                  {...peekHandlers}
+                >
                   <svg className="hs-arrow" aria-hidden="true" viewBox="0 0 34 20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                     <path d={ARROWS[i % ARROWS.length][0]} />
                     <path d={ARROWS[i % ARROWS.length][1]} />
@@ -540,6 +667,7 @@ export default function Home() {
             ))}
           </ul>
         </nav>
+
 
         </div>
       </div>
@@ -600,9 +728,11 @@ export default function Home() {
           <button
             type="button"
             ref={handRef}
-            className={`hs-hand hs-hand--animated${sel('hand')}${handActive ? ' is-active' : ''}`}
+            className={`hs-hand hs-hand--animated${sel('hand')}${handActive ? ' is-active' : ''}${handPeek || handActive || editMode ? ' is-peek' : ''}`}
             style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': `${hd.widthCqw}${handWUnit}`, '--rot': `${hd.rot || 0}deg` }}
             aria-label={notePhase === 'flat' ? 'Screw up the note' : 'Smooth the note back out'}
+            onFocus={peekIn}
+            onBlur={peekOut}
             onClick={() => {
               if (editMode) return
               if (notePhase === 'rested') crumpleRef.current?.restore()
@@ -624,7 +754,7 @@ export default function Home() {
                 }}
               />
             )}
-            <span className="hs-hand-hit" aria-hidden="true" />
+            <span className="hs-hand-hit" aria-hidden="true" {...(!editMode && { onPointerEnter: peekHandlers.onPointerEnter, onPointerLeave: peekHandlers.onPointerLeave })} />
           </button>
         ) : (
           <button

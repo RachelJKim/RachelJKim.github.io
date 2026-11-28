@@ -42,6 +42,7 @@ const TALL_BASE = {
   notesPara2:      { leftCqw: 38.3, topCqw: 40.906, widthCqw: 21.5, size: 55, lineHeight: 50, rot: 0 },
   contactText:     { leftCqw: 38.3, topCqw: 51.596, widthCqw: 21.5, size: 48, lineHeight: 50, rot: 0 },
   hand:            { leftCqw: 88, topCqh: 98, widthCqw: 42, rot: 0 }, // widthCqw = % of the window HEIGHT here
+  navNews:         { leftCqw: 50.6, topCqw: 33.779, size: 85 },
 }
 // Where a note added while editing the tall layout starts.
 export const NEW_TALL_NOTE = { leftCqw: 38.3, topCqw: 44.469, widthCqw: 21.5, size: 55, lineHeight: 50 }
@@ -70,9 +71,10 @@ export function applyEdit(layout, key, patch, shape) {
   }
 }
 
-// Ruled lines run every 48 paper units from y = 167 (sheet 1347 units wide = 100cqw), so
-// a top of (167 + 48k) / 13.47 cqw puts a text block exactly on rule k: 19.525, 23.088,
-// 26.652, 30.215, 33.779, 37.342, 40.906, 44.469, 48.033, 51.596, 55.160, …
+// Ruled lines run roughly every 48 paper units from y = 167 (sheet 1347 units wide =
+// 100cqw), so a top of about (167 + 48k) / 13.47 cqw puts a text block on rule k:
+// 19.525, 23.088, 26.652, 30.215, 33.779, 37.342, 40.906, 44.469, 48.033, 51.596, …
+// (the lines were traced from a crumpled sheet, so they wander a unit or two).
 const BASE_LAYOUT = {
   // Title — written ON the paper in your signature face (Benedict), two rules tall.
   // Placed in cqw of the notes group; its top sits on a ruled line
@@ -100,6 +102,7 @@ const BASE_LAYOUT = {
   navProjects:        { leftCqw: 52.2, topCqw: 23.088, size: 100, rot: 0, color: DEFAULT_INK },
   navPublications:    { leftCqw: 61.4, topCqw: 23.088, size: 100, rot: 0, color: DEFAULT_INK },
   navMisc:            { leftCqw: 74.2, topCqw: 23.088, size: 100, rot: 0, color: DEFAULT_INK },
+  navNews:            { leftCqw: 74.2, topCqw: 26.652, size: 100, rot: 0, color: DEFAULT_INK },
   // The hand reaching in from the corner. Scenery: placed on the STAGE (cqw/cqh) rather
   // than on the paper, so it stays anchored to the bottom-right corner of the screen
   // while the paper tilts behind it. leftCqw/topCqh are its centre.
@@ -148,6 +151,7 @@ export const FIELDS = {
   navProjects:     ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
   navPublications: ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
   navMisc:         ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
+  navNews:         ['leftCqw', 'topCqw', 'size', 'rot', 'color'],
   hand:      ['leftCqw', 'topCqh', 'widthCqw', 'rot'],
 }
 
@@ -155,13 +159,8 @@ export const FIELDS = {
    (Sep 2026). The element set changed outright — the character and its eyes are gone,
    the nav is new, and the title moved onto the paper and swapped topCqh for topCqw — so
    a v1 save merged into the new defaults would half-apply and look broken. Old saves are
-   simply ignored; the old desk values live in components/HomeCharacter.jsx (ARCHIVED_LAYOUT). */
+   simply ignored; the old desk values live in data/homeCharacterArchive.js (ARCHIVED_LAYOUT). */
 const KEY = 'homeSceneLayout.v3'
-/* v3 (Nov 2026): the text became real ink on the notebook paper and the memos became a
-   written nav, so v2 positions for the text pieces no longer mean the same thing. A v2
-   save still donates the pieces that did not change: the polaroid and the hand. */
-const PREV_KEY = 'homeSceneLayout.v2'
-const PREV_KEEP = ['cv', 'cvText', 'hand']
 
 // The top-level groups used to be stored in vw/vh; the scene now places them in
 // stage-relative cqw/cqh. Rename any legacy keys in a saved layout (same values) so
@@ -204,12 +203,42 @@ function mergeLayout(base, over) {
   return out
 }
 
+// A layout saved before a nav item existed (e.g. "news", Nov 2026) has no size for it,
+// so it would fall back to the default while the others keep their saved size. Give it
+// the size of the item above it (misc), in every shape, so the list stays even.
+function matchNewNav(saved, merged) {
+  const NEW = { navNews: 'navMisc' }
+  for (const [k, like] of Object.entries(NEW)) {
+    if (saved[k] || !saved[like]) continue
+    if (merged[like]?.size != null) merged[k] = { ...merged[k], size: merged[like].size }
+    for (const sk of SHAPE_KEYS) {
+      const size = merged[sk]?.[like]?.size
+      if (size != null) merged[sk] = { ...merged[sk], [k]: { ...(merged[sk][k] || {}), size } }
+    }
+  }
+  return merged
+}
+
+/* A browser's "Save" only counts while the site's layout file (homeLayout.json) is the
+   one it was made on. Each save records a fingerprint of the file; once the file has
+   changed — "Save to site", or an edit to the file itself — older browser saves are
+   ignored, so the file always wins and a stale copy can't hide (or, via Save to site,
+   undo) newer changes. Saves from before this rule (no fingerprint) are ignored too. */
+function fingerprint(obj) {
+  const str = JSON.stringify(obj)
+  let h = 5381
+  for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0
+  return h.toString(36)
+}
+const SITE_FINGERPRINT = fingerprint(SITE_LAYOUT)
+
 export function loadLayout() {
   try {
-    const saved = migrateLegacy(JSON.parse(localStorage.getItem(KEY) || 'null'))
-    if (saved) return mergeLayout(DEFAULT_LAYOUT, saved)
-    const prev = migrateLegacy(JSON.parse(localStorage.getItem(PREV_KEY) || 'null'))
-    if (prev) return mergeLayout(DEFAULT_LAYOUT, Object.fromEntries(PREV_KEEP.filter((k) => prev[k]).map((k) => [k, prev[k]])))
+    const stored = JSON.parse(localStorage.getItem(KEY) || 'null')
+    if (stored?.base === SITE_FINGERPRINT && stored.layout) {
+      const saved = migrateLegacy(stored.layout)
+      return matchNewNav(saved, mergeLayout(DEFAULT_LAYOUT, saved))
+    }
   } catch {
     /* ignore malformed storage */
   }
@@ -218,7 +247,7 @@ export function loadLayout() {
 
 export function saveLayout(layout) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(layout))
+    localStorage.setItem(KEY, JSON.stringify({ base: SITE_FINGERPRINT, layout }))
     return true
   } catch {
     return false

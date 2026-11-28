@@ -7,6 +7,7 @@ const PAGES = [
   { to: '/publications', label: 'publications' },
   { to: '/projects', label: 'projects' },
   { to: '/misc', label: 'misc' },
+  { to: '/news', label: 'news' },
 ]
 
 export default function SiteNav() {

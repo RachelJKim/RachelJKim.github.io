@@ -9,8 +9,8 @@ import '../styles/home-character.css'
 
    On the old desk it was three separate scene elements (`character`,
    `eyeL`/`eyeR`, `caption`), each with its own entry in data/homeScene.js so they
-   could be dragged at /?edit. ARCHIVED_LAYOUT below keeps the values they shipped
-   with, in case it ever goes back on the desk. On the phone none of that applies:
+   could be dragged at /?edit. ARCHIVED_LAYOUT (data/homeCharacterArchive.js) keeps the
+   values they shipped with, in case it ever goes back on the desk. On the phone none of that applies:
    the character and caption stack in a column (see home-character.css) and only
    the eyes use their inline positions.
 
@@ -30,20 +30,6 @@ import '../styles/home-character.css'
        captionStyle={{ '--x': …, '--y': …, '--font': … }}
      />
 */
-
-export const ARCHIVED_LAYOUT = {
-  character: { leftCqw: 23.7, topCqh: 61, widthCqw: 18.5 },
-  eyeL: { leftCqw: -1.8, topCqw: 18.3, sizeCqw: 51, rot: 0 },
-  eyeR: { leftCqw: 53.9, topCqw: 8.6, sizeCqw: 50.5, rot: 4 },
-  caption: { leftCqw: 24.3, topCqh: 90.2, fontCqw: 1.7 },
-}
-
-export const ARCHIVED_FIELDS = {
-  character: ['leftCqw', 'topCqh', 'widthCqw'],
-  eyeL: ['leftCqw', 'topCqw', 'sizeCqw', 'rot'],
-  eyeR: ['leftCqw', 'topCqw', 'sizeCqw', 'rot'],
-  caption: ['leftCqw', 'topCqh', 'fontCqw'],
-}
 
 export default function HomeCharacter({
   ref,
