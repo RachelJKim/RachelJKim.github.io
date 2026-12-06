@@ -1,16 +1,23 @@
 /* Publications = the toilet-paper scroll page (public/publications-page/), embedded
    full-screen in an iframe so its own html/body CSS + canvas JS stay isolated. */
 .pub-frame-wrap {
+  /* Carries only the nav: the shared publications frame (components/pubFrame.js) sits
+     underneath it at z-index 1, directly on <body>. */
   position: fixed;
   inset: 0;
-  background: #ffffff;
-  z-index: 1;
+  z-index: 2;
+  pointer-events: none;
 }
-.pub-frame {
-  display: block;
+.pub-frame-wrap .pub-nav { pointer-events: auto; }
+.pub-frame-shared {
+  position: fixed;
+  left: 0;
+  top: 0;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   border: 0;
+  display: block;
+  background: #fff;
 }
 
 /* The new-design pages (and Home) keep the body white under them, so the fade-in
@@ -48,6 +55,16 @@ body:has(.pub-frame-wrap, .coming-soon, .home-scene) {
   outline: none;
 }
 .pub-nav .pub-nav-home { color: #555; }
+/* The page you're on: shown in ink, underlined, and not a link. */
+.pub-nav button.is-current,
+.pub-nav button.is-current:hover {
+  color: #000;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  text-decoration-thickness: 1px;
+  transform: none;
+  cursor: default;
+}
 
 /* Blank white "coming soon" pages (Projects, Misc) — same full-screen white
    treatment as Publications, with the shared nav. */

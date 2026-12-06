@@ -5,7 +5,7 @@ import SceneEditor from '../tools/SceneEditor'
 import CrumpleNote from '../components/CrumpleNote'
 import { getSnapshot } from '../components/crumpleSnapshot'
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, STATIC_HAND, HAND_HOLD, isNoteKey, newNote, NOTE_PREFIX, viewFor, applyEdit, NEW_TALL_NOTE, SHAPE_KEYS } from '../data/homeScene'
-import { PUB_FRAME_READY, routeTrail } from '../data/pageHandoff'
+import { routeTrail } from '../data/pageHandoff'
 import Publications from './Publications'
 import Projects from './Projects'
 import Misc from './Misc'
@@ -118,18 +118,15 @@ const LEAVE_FALLBACK_MS = 3200
 // (crumpleSnapshot.js) — on a fresh load the page just shows.
 const ARRIVE_HOLD_MS = 250
 const ARRIVE_SPRITE_WAIT_MS = 400
-// Pages that are a separate document in an iframe (Publications) start loading in a
-// frame behind the paper as soon as the crumple starts, so crumpling the paper reveals
-// the page itself. That frame stays on top after the switch until the page's own frame
-// has loaded (Publications.jsx fires PUB_FRAME_READY), so there's no blank moment.
-// The other pages are React pages: a preview copy is drawn behind the paper instead
-// (LEAVE_REVEAL), identical to the page that replaces it when the route changes.
-const LEAVE_PRELOAD = { '/publications': '/publications-page/index.html' }
-const LEAVE_REVEAL = { '/projects': Projects, '/misc': Misc, '/news': News }
+// Leaving through the nav, the page being left for is drawn behind the paper as soon as
+// the crumple starts (a `preview` copy, identical to the page that replaces it when the
+// route changes), so crumpling the paper reveals the page itself. Publications' preview
+// puts the shared publications frame (components/pubFrame.js) underneath, so it never
+// reloads on the way.
+const LEAVE_REVEAL = { '/news': News, '/publications': Publications, '/projects': Projects, '/misc': Misc }
 // Coming back (see ARRIVE_HOLD_MS): the page just left, drawn under the paper while the
 // ball unfolds over it.
-const ARRIVE_UNDER = { '/publications': Publications, ...LEAVE_REVEAL }
-const PRELOAD_HANDOFF_MAX_MS = 1500
+const ARRIVE_UNDER = LEAVE_REVEAL
 // The ball, shrunk so it fits the fist and lands in it (CrumpleNote's ballScale).
 const HAND_BALL_SCALE = 0.48 // 0.8 × the hand's 0.6 shrink, so the ball still fits the fist
 
@@ -443,18 +440,6 @@ export default function Home() {
     leftRef.current = true
     navigate(to, { state: { fromCrumple: true } })
   }
-  const preloadRef = useRef(null)
-  const preload = (to) => {
-    const src = LEAVE_PRELOAD[to]
-    if (!src || preloadRef.current) return
-    const frame = document.createElement('iframe')
-    frame.src = src
-    frame.setAttribute('aria-hidden', 'true')
-    frame.tabIndex = -1
-    frame.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100dvh;border:0;pointer-events:none;z-index:-1;background:#fff'
-    document.body.appendChild(frame)
-    preloadRef.current = frame
-  }
   const [leaving, setLeaving] = useState(null) // the route being left for
 
   // Arriving (see ARRIVE_HOLD_MS): decided before the first paint, so the flat page never
@@ -517,7 +502,6 @@ export default function Home() {
   const leaveTo = (to) => {
     if (leavingToRef.current) return
     leavingToRef.current = to
-    preload(to)
     setLeaving(to)
     setHandPeek(false)
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || notePhase !== 'flat') {
@@ -534,13 +518,6 @@ export default function Home() {
   })
   useEffect(() => () => {
     leaveTimersRef.current.forEach(clearTimeout)
-    const frame = preloadRef.current
-    if (!frame) return
-    // Hand over to the next page: keep the preloaded copy on top until its own frame is in.
-    frame.style.zIndex = '10'
-    const done = () => { frame.remove(); window.removeEventListener(PUB_FRAME_READY, done) }
-    window.addEventListener(PUB_FRAME_READY, done)
-    setTimeout(done, PRELOAD_HANDOFF_MAX_MS)
   }, [])
 
   // Let go as the note is smoothed back out (rested → crumpled), however the restore

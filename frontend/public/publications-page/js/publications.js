@@ -99,7 +99,12 @@ window.PUBLICATIONS = [
     id: "dobi",
     title: "DOBI: Dynamic Opportunistic Body Input via Spare Joint Recruitment for Hands-Free XR",
     authors: [{ name: "Rachel Kim", me: true }, { name: "Xun Qian" }, { name: "Sang Ho Yoon" }],
-    // not out yet — add links once UIST'26 publishes
+    links: [
+      { label: "DOI",     href: "https://dl.acm.org/doi/10.1145/3830398.3830670" },
+      { label: "PDF",     href: "https://drive.google.com/file/d/1b2LQTKPGNqfobc-yLXCO7yF6JLY_kzWo/view?usp=sharing" },
+      { label: "Video",   href: "https://youtu.be/n3Bup454n5s" },
+      { label: "Website", href: "https://dobi.hcitech.org/" },
+    ],
     teaser: "/images/publications/dobi.mp4",
   },
   {
@@ -125,8 +130,8 @@ window.PUBLICATIONS = [
     title: "VibGrasp: Spatiotemporal Vibration Based Multimodal Haptic Rendering with a Lightweight Exo-Glove for 3D Shape Perception",
     authors: [{ name: "Hojeong Lee" }, { name: "Eunho Kim" }, { name: "Rachel Kim", me: true }, { name: "Sang Ho Yoon" }],
     links: [
-      { label: "DOI",     href: "https://doi.org/10.1109/TOH.2026.3685691" },
-      { label: "PDF",     href: "/files/papers/vibgrasp.pdf" },
+      { label: "DOI",     href: "https://ieeexplore.ieee.org/document/11488477" },
+      { label: "PDF",     href: "https://drive.google.com/file/d/1WBVR9QKTSBSgI-SgdpaO74axbQWU3RPm/view?usp=sharing" },
       { label: "Website", href: "https://vibgrasp.hcitech.org/" },
     ],
     teaser: "/images/publications/VibGrasp.mp4",

@@ -138,7 +138,8 @@
     "notesPara2": {
       "leftCqw": 38.344,
       "topCqw": 36.569,
-      "size": 80
+      "size": 80,
+      "widthCqw": 34
     },
     "contactText": {
       "leftCqw": 15.017,

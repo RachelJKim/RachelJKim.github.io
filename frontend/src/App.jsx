@@ -16,6 +16,9 @@ export default function App() {
   // to Home from another page (the ball unfolds over that page).
   const crumpleTransition = location.state?.fromCrumple ||
     (location.pathname === '/' && routeTrail.current && routeTrail.current !== '/')
+  // Publications' document is a shared frame outside this wrapper (components/pubFrame.js);
+  // fading the wrapper would only fade the nav, and briefly put it under the frame.
+  const noFade = crumpleTransition || location.pathname === '/publications'
   // All routes are full-bleed pages with their own nav: no fixed navbar, no top offset.
   const isFlush =
     location.pathname === '/' ||
@@ -34,7 +37,7 @@ export default function App() {
             so it never disturbs the full-bleed / fixed page layouts. Skipped when arriving
             from Home's crumple: that is the transition, and a fade would show the bare body
             background through the new page. */}
-        <div className={crumpleTransition ? undefined : 'route-fade'} key={location.pathname}>
+        <div className={noFade ? undefined : 'route-fade'} key={location.pathname}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/publications" element={<Publications />} />
