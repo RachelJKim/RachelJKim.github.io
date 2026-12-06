@@ -554,13 +554,13 @@ body.home-scene-body {
 /* Editing the tablet layout: the band every tablet-shaped window shows (Home.jsx). */
 .hs-tablet-guide {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 5;
-  border-top: 2px dashed rgba(194, 51, 77, 0.7);
-  border-bottom: 2px dashed rgba(194, 51, 77, 0.7);
+  border-left: 2px dashed rgba(194, 51, 77, 0.7);
+  border-right: 2px dashed rgba(194, 51, 77, 0.7);
   pointer-events: none;
 }
 .hs-tablet-guide span {
@@ -579,4 +579,16 @@ body.hs-leaving .cn {
   opacity: 0;
   transition: opacity 0.38s ease;
   pointer-events: none;
+}
+
+/* Until its fonts have loaded (Home.jsx: fontsReady), the writing on the paper is
+   hidden, then fades in — so it never flashes in a fallback face. The paper itself
+   shows straight away. */
+.home-scene .hs-notes-inner :is(.hs-ink, .hs-calm),
+.home-scene .hs-cv-text {
+  transition: opacity 0.35s ease;
+}
+.home-scene:not(.fonts-ready) .hs-notes-inner :is(.hs-ink, .hs-calm),
+.home-scene:not(.fonts-ready) .hs-cv-text {
+  opacity: 0;
 }

@@ -131,6 +131,11 @@ const NB_COVER_H = 1.85537
 // Which layout a window gets (homeScene.js): portrait → TALL; landscape squarer than
 // TABLET_BELOW (iPads held sideways are 4:3 to ≈1.44) → TABLET; anything wider → WIDE.
 const TABLET_BELOW = 1.5
+// Fonts the home page's writing is set in; it fades in once they've loaded (or after
+// FONT_WAIT_MAX_MS at most).
+const HOME_FONTS = ['400 16px "Edu NSW ACT Foundation"', '400 16px "Benedict"', 'italic 300 16px "TT Moons"']
+const FONT_SAMPLE = 'Rachel J. Kim — curriculum vitae'
+const FONT_WAIT_MAX_MS = 2500
 const getShape = () => {
   const a = window.innerWidth / window.innerHeight
   return a < 1 ? 'tall' : a < TABLET_BELOW ? 'tablet' : 'wide'
@@ -140,15 +145,25 @@ const SHAPE_LABEL = {
   tablet: 'Tablet layout (landscape, square to 3:2 — iPads sideways)',
   tall: 'Tall layout (portrait, incl. phones)',
 }
-// WIDE and TABLET: the sheet is sized by the window's width, so the whole composition scales with
+// WIDE: the sheet is sized by the window's width, so the whole composition scales with
 // it and never crops — but it may not reach the top and bottom of a squarer window
 // (below ≈ 16:10). Capped at the size it has at 16:10 (1.29 × the width), with a second
 // sheet lying underneath (.hs-undersheet) filling those gaps.
+// TABLET: the sheet keeps the size it has at the wide/tablet boundary (3:2) for the
+// window's height, so the paper, its rules and the writing look the same as on a wide
+// window, and the sides crop instead. Down to TABLET_FIT_ASPECT the tablet layout is
+// placed to fit what's left; on even squarer windows the sheet scales with the width
+// again, so nothing placed inside that box is ever cut off.
 // TALL: the sheet covers the window, sized by its height; only a strip down its middle
 // shows, which is what the tall layout is placed in.
 const NB_WIDE_MAX = 1.29
 // What a phone sees of the tall layout (≈ 9:19.5), outlined in the editor.
 const PHONE_ASPECT = 0.46
+const TABLET_FIT_ASPECT = 1.3
+// The width the tablet layout is sized against (the hand uses it): the window's width at
+// 3:2 for its height, not narrower than the window, not wider than TABLET_FIT_ASPECT allows.
+const TABLET_EFFECTIVE_W = `max(100cqw, min(calc(100cqh * ${TABLET_BELOW}), calc(100cqw * ${(TABLET_BELOW / TABLET_FIT_ASPECT).toFixed(4)})))`
+const tabletEffectiveWidth = (w, h) => Math.max(w, Math.min(h * TABLET_BELOW, w * TABLET_BELOW / TABLET_FIT_ASPECT))
 function notebookSheetStyle(tilt, shape = 'wide') {
   const r = (tilt * Math.PI) / 180
   const c = Math.cos(r).toFixed(4)
@@ -156,10 +171,12 @@ function notebookSheetStyle(tilt, shape = 'wide') {
   const byW = `calc((100cqw * ${c} + 100cqh * ${s}) * ${NB_COVER_W})`
   const byH = `calc((100cqw * ${s} + 100cqh * ${c}) * ${NB_COVER_H})`
   const byHCapped = shape === 'tall' ? byH : `min(${byH}, calc(100cqw * ${NB_WIDE_MAX}))`
+  // Tablet: as wide as the window would be at 3:2 (see TABLET_EFFECTIVE_W).
+  const byTablet = `calc((${TABLET_EFFECTIVE_W} * ${c} + 100cqh * ${s}) * ${NB_COVER_W})`
   return {
     left: '50%',
     top: '50%',
-    width: `calc(${NB_SCALE} * max(${byW}, ${byHCapped}))`,
+    width: shape === 'tablet' ? `calc(${NB_SCALE} * ${byTablet})` : `calc(${NB_SCALE} * max(${byW}, ${byHCapped}))`,
     transform: `translate(-48.886%, -49.864%) rotate(${-tilt}deg)`,
     transformOrigin: '48.886% 49.864%',
   }
@@ -246,6 +263,19 @@ export default function Home() {
   }
   const relParent = (key) => (isNoteKey(key) ? notesRef : REL_PARENT[key])
 
+  // The writing waits for its fonts (the handwriting, the title's script and the CV
+  // caption) and then fades in, so it never shows in a fallback face first and then
+  // jumps. The paper shows straight away. Capped, so a slow font can't hide the page.
+  const [fontsReady, setFontsReady] = useState(() => HOME_FONTS.every((f) => document.fonts?.check(f, FONT_SAMPLE)))
+  useEffect(() => {
+    if (fontsReady || !document.fonts) { setFontsReady(true); return }
+    let done = false
+    const show = () => { if (!done) { done = true; setFontsReady(true) } }
+    Promise.all(HOME_FONTS.map((f) => document.fonts.load(f, FONT_SAMPLE))).then(show, show)
+    const t = setTimeout(show, FONT_WAIT_MAX_MS)
+    return () => { done = true; clearTimeout(t) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     document.body.classList.add('home-scene-body')
     return () => document.body.classList.remove('home-scene-body')
@@ -277,7 +307,7 @@ export default function Home() {
   // (Assumes the hand is not rotated, which it isn't.)
   const gripAtRest = () => {
     const S = frontRef.current.getBoundingClientRect()
-    const w = (hd.widthCqw / 100) * (shape === 'tall' ? S.height : S.width)
+    const w = (hd.widthCqw / 100) * (shape === 'tall' ? S.height : shape === 'tablet' ? tabletEffectiveWidth(S.width, S.height) : S.width)
     const h = w * HAND_ASPECT
     return {
       x: S.left + (hd.leftCqw / 100) * S.width - w / 2 + HAND_GRIP.x * w,
@@ -523,14 +553,14 @@ export default function Home() {
   })
   // The hand's size follows the paper: the window's width when wide, its height when
   // tall (so in the tall layout its widthCqw is really a % of the height).
-  const handWUnit = shape === 'tall' ? 'cqh' : 'cqw'
+  const handW = (pc) => (shape === 'tall' ? `${pc}cqh` : shape === 'tablet' ? `calc(${TABLET_EFFECTIVE_W} * ${pc / 100})` : `${pc}cqw`)
 
   return (
     <div
       ref={rootRef}
       data-layout="desktop"
       data-shape={shape}
-      className={`home-scene${editMode ? ' editing' : ''}`}
+      className={`home-scene${editMode ? ' editing' : ''}${fontsReady ? ' fonts-ready' : ''}`}
       onContextMenu={(e) => {
         // Block the right-click "Save image…" menu on the artwork + title so the
         // individual pieces can't be lifted (long-press callout is disabled in CSS).
@@ -577,7 +607,10 @@ export default function Home() {
             {renderInk(view[k].text)}
           </p>
         ))}
-        <img className="hs-notes-lines" src="/images/home/notebook/lines.svg" alt="" draggable="false" />
+        {/* Phones (the tall layout) get the rules 0.8× as far apart — lines-dense.svg is
+            drawn between the original rules, so it bends with the same creases — to
+            suit the smaller writing there. */}
+        <img className="hs-notes-lines" src={shape === 'tall' ? '/images/home/notebook/lines-dense.svg' : '/images/home/notebook/lines.svg'} alt="" draggable="false" />
 
         {/* Everything written on the page is ink in one hand (Edu NSW ACT Foundation), sized in paper
             units so each line sits on a ruled line — notebook-home's approach. Blocks
@@ -683,12 +716,12 @@ export default function Home() {
         />
       )}
 
-      {/* Editing the tablet layout: the band every tablet-shaped window shows. The sheet
-          scales with the window's width here, so the widest tablet shape (3:2) sees the
-          least height — keep things inside this box and every tablet shows them; the
-          paper above and below it only shows on squarer windows. */}
+      {/* Editing the tablet layout: the strip every tablet-shaped window shows. The sheet
+          keeps its size here and the sides crop, so the squarest tablet shape
+          (TABLET_FIT_ASPECT) sees the least — keep things inside this box and every
+          tablet shows them. */}
       {editMode && shape === 'tablet' && (
-        <div className="hs-tablet-guide" style={{ height: `calc(100cqw / ${TABLET_BELOW})` }} aria-hidden="true">
+        <div className="hs-tablet-guide" style={{ width: `min(100cqw, calc(100cqh * ${TABLET_FIT_ASPECT}))` }} aria-hidden="true">
           <span>tablet — always visible inside this box</span>
         </div>
       )}
@@ -729,7 +762,7 @@ export default function Home() {
             type="button"
             ref={handRef}
             className={`hs-hand hs-hand--animated${sel('hand')}${handActive ? ' is-active' : ''}${handPeek || handActive || editMode ? ' is-peek' : ''}`}
-            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': `${hd.widthCqw}${handWUnit}`, '--rot': `${hd.rot || 0}deg` }}
+            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': handW(hd.widthCqw), '--rot': `${hd.rot || 0}deg` }}
             aria-label={notePhase === 'flat' ? 'Screw up the note' : 'Smooth the note back out'}
             onFocus={peekIn}
             onBlur={peekOut}
@@ -760,7 +793,7 @@ export default function Home() {
           <button
             type="button"
             className={`hs-hand${sel('hand')}`}
-            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': `${hd.widthCqw}${handWUnit}`, '--rot': `${hd.rot || 0}deg` }}
+            style={{ '--x': `${hd.leftCqw}cqw`, '--y': `${hd.topCqh}cqh`, '--w': handW(hd.widthCqw), '--rot': `${hd.rot || 0}deg` }}
             aria-label="Screw up the note"
             onClick={() => { if (!editMode) crumpleRef.current?.crumple() }}
             {...dragProps('hand')}

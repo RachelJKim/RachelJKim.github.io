@@ -488,6 +488,11 @@ function averageOpaqueColor(canvasEl) {
   }
 }
 
+// How long the window must stop resizing before the (blocking) snapshot is taken.
+const RESIZE_QUIET_MS = 600
+// While the sheet is flat, the hidden 3D canvas is resized only this long after the last resize.
+const FLAT_RELAYOUT_DELAY_MS = 150
+
 // Snapshots bake in whatever is on screen, so wait for the artwork and webfonts.
 function waitForAssets(el) {
   const imgs = [...el.querySelectorAll('img')].filter(i => !i.complete)
@@ -535,11 +540,14 @@ const CrumpleNote = forwardRef(function CrumpleNote({
   const [ready, setReady] = useState(false)
 
   useEffect(() => { onPhaseChange?.(phase) }, [onPhaseChange, phase])
+  const phaseRef = useRef(phase)
+  phaseRef.current = phase
 
   /* Keep the 3D sheet glued to wherever CSS puts the note. `capture` so it also
      catches the phone layout, where .home-scene (not the window) is the scroller. */
   useEffect(() => {
     if (!ready) return
+    let settleTimer = 0
     const relayout = () => {
       const node = sourceRef.current
       const size = captureSizeRef.current
@@ -557,6 +565,15 @@ const CrumpleNote = forwardRef(function CrumpleNote({
         setReady(false)
         return
       }
+      // While the sheet lies flat (and isn't mid-crumple) nobody sees the 3D canvas, and
+      // resizing it reallocates a full-screen retina buffer on every resize event — the
+      // main cause of a laggy window drag. So catch up once the window has settled;
+      // a click re-lays-out before crumpling anyway.
+      clearTimeout(settleTimer)
+      if (phaseRef.current === 'flat' && !busyRef.current) {
+        settleTimer = setTimeout(() => engineRef.current?.layout(), FLAT_RELAYOUT_DELAY_MS)
+        return
+      }
       engineRef.current?.layout()
     }
     window.addEventListener('resize', relayout)
@@ -564,6 +581,7 @@ const CrumpleNote = forwardRef(function CrumpleNote({
     const ro = sourceRef?.current ? new ResizeObserver(relayout) : null
     ro?.observe(sourceRef.current)
     return () => {
+      clearTimeout(settleTimer)
       window.removeEventListener('resize', relayout)
       window.removeEventListener('scroll', relayout, { capture: true })
       ro?.disconnect()
@@ -649,17 +667,37 @@ const CrumpleNote = forwardRef(function CrumpleNote({
     return pendingRef.current
   }, [restRef, snapshotKey, sourceRef, ballScale, restAt])
 
-  /* Pre-warm while the page is idle, so the very first click is instant. */
+  /* Pre-warm while the page is idle, so the very first click is instant. The snapshot
+     blocks the main thread for a second or more, so it also waits until the window
+     has stopped resizing (Home remounts this on every layout switch, and a snapshot
+     taken mid-drag would freeze the resize). */
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
+    let idleId = 0
+    let quietTimer = 0
     const warm = () => { if (!cancelled) ensureEngine().catch(() => {}) }
-    const id = 'requestIdleCallback' in window
-      ? requestIdleCallback(warm, { timeout: 2500 })
-      : setTimeout(warm, 800)
+    const cancelIdle = () => {
+      if ('cancelIdleCallback' in window) cancelIdleCallback(idleId); else clearTimeout(idleId)
+    }
+    const schedule = () => {
+      cancelIdle()
+      idleId = 'requestIdleCallback' in window
+        ? requestIdleCallback(warm, { timeout: 2500 })
+        : setTimeout(warm, 800)
+    }
+    const onResize = () => {
+      cancelIdle()
+      clearTimeout(quietTimer)
+      quietTimer = setTimeout(schedule, RESIZE_QUIET_MS)
+    }
+    quietTimer = setTimeout(schedule, RESIZE_QUIET_MS)
+    window.addEventListener('resize', onResize)
     return () => {
       cancelled = true
-      if ('cancelIdleCallback' in window) cancelIdleCallback(id); else clearTimeout(id)
+      cancelIdle()
+      clearTimeout(quietTimer)
+      window.removeEventListener('resize', onResize)
     }
   }, [enabled, ensureEngine])
 

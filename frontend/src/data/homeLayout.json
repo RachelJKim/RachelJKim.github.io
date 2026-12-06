@@ -33,10 +33,10 @@
     "color": "#000000"
   },
   "contactText": {
-    "text": "[luxo@racheljk.me](mailto:luxo@racheljk.me)",
-    "leftCqw": 13.336,
-    "topCqw": 52.584,
-    "widthCqw": 8.63,
+    "text": "Email: [luxo@racheljk.me](mailto:luxo@racheljk.me)",
+    "leftCqw": 12.177,
+    "topCqw": 52.567,
+    "widthCqw": 10.63,
     "size": 60,
     "lineHeight": 55,
     "rot": -2,
@@ -56,29 +56,29 @@
     "color": "#1f2f6e"
   },
   "navProjects": {
-    "leftCqw": 70.873,
-    "topCqw": 30.835,
+    "leftCqw": 71.005,
+    "topCqw": 31.875,
     "size": 150,
     "rot": 0,
     "color": "#1f2f6e"
   },
   "navPublications": {
-    "leftCqw": 66.228,
-    "topCqw": 25.806,
+    "leftCqw": 66.747,
+    "topCqw": 27.362,
     "size": 150,
     "rot": 0,
     "color": "#1f2f6e"
   },
   "navMisc": {
-    "leftCqw": 74.755,
-    "topCqw": 36.151,
+    "leftCqw": 74.794,
+    "topCqw": 36.864,
     "size": 150,
     "rot": 0,
     "color": "#1f2f6e"
   },
   "navNews": {
-    "leftCqw": 72.612,
-    "topCqw": 21.315,
+    "leftCqw": 72.95,
+    "topCqw": 23.077,
     "size": 150,
     "rot": 0,
     "color": "#1f2f6e"
@@ -91,8 +91,8 @@
   },
   "note_linkedin": {
     "text": "[LinkedIn](https://www.linkedin.com/in/rachel-kim-925366323/)",
-    "leftCqw": 21.539,
-    "topCqw": 52.326,
+    "leftCqw": 22.739,
+    "topCqw": 52.227,
     "widthCqw": 5.06,
     "size": 60,
     "lineHeight": 55,
@@ -101,8 +101,8 @@
   },
   "note_github": {
     "text": "[GitHub](https://github.com/RachelJKim)",
-    "leftCqw": 26.042,
-    "topCqw": 52.249,
+    "leftCqw": 27.079,
+    "topCqw": 52.085,
     "widthCqw": 4.58,
     "size": 60,
     "lineHeight": 55,
@@ -111,8 +111,8 @@
   },
   "note_scholar": {
     "text": "[Google Scholar](https://scholar.google.com/citations?user=MHj2MAoAAAAJ)",
-    "leftCqw": 30.322,
-    "topCqw": 52.088,
+    "leftCqw": 31.347,
+    "topCqw": 52.04,
     "widthCqw": 7.71,
     "size": 60,
     "lineHeight": 55,
@@ -121,31 +121,31 @@
   },
   "tablet": {
     "title": {
-      "leftCqw": 17.335,
-      "topCqw": 17.182,
+      "leftCqw": 18.263,
+      "topCqw": 17.001,
       "size": 105
     },
     "cv": {
-      "leftCqw": 13.629,
-      "topCqw": 29.188,
-      "widthCqw": 21
+      "leftCqw": 15.63,
+      "topCqw": 26.648,
+      "widthCqw": 22
     },
     "notesPara1": {
-      "leftCqw": 35.895,
+      "leftCqw": 38.295,
       "topCqw": 29.324,
       "size": 80
     },
     "notesPara2": {
-      "leftCqw": 35.944,
+      "leftCqw": 38.344,
       "topCqw": 36.569,
       "size": 80
     },
     "contactText": {
-      "leftCqw": 13.172,
-      "topCqw": 51.998,
-      "rot": 0.5,
+      "leftCqw": 15.017,
+      "topCqw": 52.063,
+      "rot": -1,
       "lineHeight": 60,
-      "widthCqw": 9.26,
+      "widthCqw": 11.26,
       "size": 65
     },
     "hand": {
@@ -153,88 +153,100 @@
       "topCqh": 91.305
     },
     "navNews": {
-      "leftCqw": 72.725,
+      "leftCqw": 70.975,
       "topCqw": 21.482
     },
     "note_linkedin": {
-      "leftCqw": 21.857,
-      "topCqw": 52.074,
+      "leftCqw": 26.662,
+      "topCqw": 51.903,
       "rot": 0.5,
       "lineHeight": 60,
       "widthCqw": 5.34,
       "size": 65
     },
     "note_github": {
-      "leftCqw": 26.699,
-      "topCqw": 52.116,
+      "leftCqw": 31.421,
+      "topCqw": 51.947,
       "rot": 0.5,
       "lineHeight": 60,
       "widthCqw": 4.81,
       "size": 65
     },
     "note_scholar": {
-      "leftCqw": 31.003,
-      "topCqw": 52.154,
-      "rot": 0.5,
+      "leftCqw": 35.861,
+      "topCqw": 51.821,
+      "rot": 2,
       "lineHeight": 60,
       "widthCqw": 8.19,
       "size": 65
+    },
+    "navPublications": {
+      "leftCqw": 64.478,
+      "topCqw": 25.806
+    },
+    "navProjects": {
+      "leftCqw": 69.123,
+      "topCqw": 30.835
+    },
+    "navMisc": {
+      "leftCqw": 73.005,
+      "topCqw": 36.151
     }
   },
   "tall": {
     "title": {
       "leftCqw": 34.85,
-      "topCqw": 14.417,
+      "topCqw": 13.993,
       "size": 65,
       "rot": 1.5
     },
     "cv": {
-      "leftCqw": 33.358,
-      "topCqw": 23.295,
+      "leftCqw": 33.295,
+      "topCqw": 22.778,
       "widthCqw": 18.5,
       "rot": 2
     },
     "navPublications": {
-      "leftCqw": 53.948,
-      "topCqw": 27.781,
-      "size": 95,
+      "leftCqw": 52.687,
+      "topCqw": 25.123,
+      "size": 90,
       "rot": 1.5
     },
     "navProjects": {
-      "leftCqw": 54.37,
-      "topCqw": 31.065,
-      "size": 95,
-      "rot": 1.5
+      "leftCqw": 53.016,
+      "topCqw": 27.929,
+      "size": 90,
+      "rot": 1
     },
     "navMisc": {
-      "leftCqw": 55.479,
-      "topCqw": 33.78,
-      "size": 95,
+      "leftCqw": 53.293,
+      "topCqw": 30.883,
+      "size": 90,
       "rot": 1.5
     },
     "notesPara1": {
-      "leftCqw": 33.774,
-      "topCqw": 44.369,
+      "leftCqw": 33.796,
+      "topCqw": 43.303,
       "widthCqw": 30.5,
       "size": 70,
-      "lineHeight": 75,
+      "lineHeight": 80,
       "rot": 0
     },
     "notesPara2": {
-      "leftCqw": 33.764,
-      "topCqw": 50.35,
+      "leftCqw": 33.794,
+      "topCqw": 48.842,
       "widthCqw": 29.5,
       "size": 70,
-      "lineHeight": 75,
+      "lineHeight": 80,
       "rot": 0
     },
     "contactText": {
-      "leftCqw": 52.244,
-      "topCqw": 37.576,
-      "widthCqw": 7.08,
-      "size": 47,
-      "lineHeight": 60,
-      "rot": 0.5
+      "leftCqw": 52.047,
+      "topCqw": 35.254,
+      "widthCqw": 10.03,
+      "size": 55,
+      "lineHeight": 55,
+      "rot": -0.5
     },
     "hand": {
       "leftCqw": 97.905,
@@ -243,34 +255,34 @@
       "rot": 0
     },
     "navNews": {
-      "leftCqw": 54.797,
-      "topCqw": 24.996,
-      "size": 95,
-      "rot": 0
-    },
-    "note_linkedin": {
-      "leftCqw": 58.528,
-      "topCqw": 37.631,
-      "widthCqw": 4.25,
-      "size": 47,
-      "lineHeight": 60,
+      "leftCqw": 53.084,
+      "topCqw": 22.447,
+      "size": 90,
       "rot": 0.5
     },
+    "note_linkedin": {
+      "leftCqw": 51.267,
+      "topCqw": 37.879,
+      "widthCqw": 4.52,
+      "size": 50,
+      "lineHeight": 55,
+      "rot": -0.5
+    },
     "note_github": {
-      "leftCqw": 61.984,
-      "topCqw": 37.661,
-      "widthCqw": 3.94,
-      "size": 47,
-      "lineHeight": 60,
+      "leftCqw": 55.029,
+      "topCqw": 37.843,
+      "widthCqw": 4.19,
+      "size": 50,
+      "lineHeight": 55,
       "rot": 0.5
     },
     "note_scholar": {
-      "leftCqw": 65.126,
-      "topCqw": 37.689,
-      "widthCqw": 6.37,
-      "size": 47,
-      "lineHeight": 60,
-      "rot": 0.5
+      "leftCqw": 58.32,
+      "topCqw": 37.8,
+      "widthCqw": 6.78,
+      "size": 50,
+      "lineHeight": 55,
+      "rot": -0.5
     }
   }
 }
