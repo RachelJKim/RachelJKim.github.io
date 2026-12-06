@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import SceneEditor from '../tools/SceneEditor'
 import CrumpleNote from '../components/CrumpleNote'
+import { getSnapshot } from '../components/crumpleSnapshot'
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, STATIC_HAND, HAND_HOLD, isNoteKey, newNote, NOTE_PREFIX, viewFor, applyEdit, NEW_TALL_NOTE, SHAPE_KEYS } from '../data/homeScene'
+import { PUB_FRAME_READY, routeTrail } from '../data/pageHandoff'
+import Publications from './Publications'
+import Projects from './Projects'
+import Misc from './Misc'
+import News from './News'
 import '../styles/home.css'
 
 // Nav — written on the page with a hand-drawn arrow each (notebook-home's style).
@@ -101,10 +108,28 @@ const HAND_PEEK_MS = 220
 // while it slides away brings it back.
 const HAND_PEEK_LINGER_MS = 60
 // Leaving through the nav: the page is crumpled (by the hand, or on its own on phones),
-// then the whole home fades out before the next page opens. If the crumple can't run
-// (no WebGL, say), the page opens anyway after LEAVE_FALLBACK_MS.
-const LEAVE_FADE_MS = 380
+// and the next page opens the moment the ball comes to rest — no fade to a blank
+// screen in between. If the crumple can't run (no WebGL, say), the page opens anyway
+// after LEAVE_FALLBACK_MS.
 const LEAVE_FALLBACK_MS = 3200
+// Coming back to Home after leaving through the nav: the page starts as the ball, held
+// in the hand; after ARRIVE_HOLD_MS the hand lets go and the ball unfolds back into the
+// page (CrumpleNote.restore). Only when this visit already has a snapshot of the page
+// (crumpleSnapshot.js) — on a fresh load the page just shows.
+const ARRIVE_HOLD_MS = 250
+const ARRIVE_SPRITE_WAIT_MS = 400
+// Pages that are a separate document in an iframe (Publications) start loading in a
+// frame behind the paper as soon as the crumple starts, so crumpling the paper reveals
+// the page itself. That frame stays on top after the switch until the page's own frame
+// has loaded (Publications.jsx fires PUB_FRAME_READY), so there's no blank moment.
+// The other pages are React pages: a preview copy is drawn behind the paper instead
+// (LEAVE_REVEAL), identical to the page that replaces it when the route changes.
+const LEAVE_PRELOAD = { '/publications': '/publications-page/index.html' }
+const LEAVE_REVEAL = { '/projects': Projects, '/misc': Misc, '/news': News }
+// Coming back (see ARRIVE_HOLD_MS): the page just left, drawn under the paper while the
+// ball unfolds over it.
+const ARRIVE_UNDER = { '/publications': Publications, ...LEAVE_REVEAL }
+const PRELOAD_HANDOFF_MAX_MS = 1500
 // The ball, shrunk so it fits the fist and lands in it (CrumpleNote's ballScale).
 const HAND_BALL_SCALE = 0.48 // 0.8 × the hand's 0.6 shrink, so the ball still fits the fist
 
@@ -411,15 +436,89 @@ export default function Home() {
   }
 
   // Nav click: crumple the page, then fade the home out and open the page.
+  const leftRef = useRef(false)
   const finishLeaving = () => {
     const to = leavingToRef.current
-    if (!to || document.body.classList.contains('hs-leaving')) return
-    document.body.classList.add('hs-leaving')
-    leaveTimersRef.current.push(setTimeout(() => navigate(to), LEAVE_FADE_MS))
+    if (!to || leftRef.current) return
+    leftRef.current = true
+    navigate(to, { state: { fromCrumple: true } })
   }
+  const preloadRef = useRef(null)
+  const preload = (to) => {
+    const src = LEAVE_PRELOAD[to]
+    if (!src || preloadRef.current) return
+    const frame = document.createElement('iframe')
+    frame.src = src
+    frame.setAttribute('aria-hidden', 'true')
+    frame.tabIndex = -1
+    frame.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100dvh;border:0;pointer-events:none;z-index:-1;background:#fff'
+    document.body.appendChild(frame)
+    preloadRef.current = frame
+  }
+  const [leaving, setLeaving] = useState(null) // the route being left for
+
+  // Arriving (see ARRIVE_HOLD_MS): decided before the first paint, so the flat page never
+  // flashes up first.
+  const [arriving, setArriving] = useState(false)
+  const [underPage, setUnderPage] = useState(null) // the page left, under the unfolding ball
+  const unfoldStartedRef = useRef(false)
+  useLayoutEffect(() => {
+    if (editMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!getSnapshot(notesInnerRef.current)) return
+    setArriving(true)
+    const from = routeTrail.current
+    if (ARRIVE_UNDER[from]) setUnderPage(from)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // The page underneath goes once the paper has unfolded flat over it.
+  useEffect(() => {
+    if (notePhase !== 'flat') unfoldStartedRef.current = true
+    else if (underPage && unfoldStartedRef.current) setUnderPage(null)
+  }, [notePhase, underPage])
+  useEffect(() => {
+    if (!arriving) return
+    let cancelled = false
+    ;(async () => {
+      const crumple = crumpleRef.current
+      const engine = await crumple?.warm().catch(() => null)
+      if (cancelled) return
+      if (!engine) { setArriving(false); return }
+      if (handRef.current && ANIMATED_HAND) {
+        // The hand's sprite (for the fist) is usually cached from the last visit.
+        if (!handSpriteReadyRef.current) {
+          const img = new Image()
+          img.src = HAND_SPRITE
+          await Promise.race([img.decode().then(() => { handSpriteReadyRef.current = true }).catch(() => {}),
+            new Promise((res) => setTimeout(res, ARRIVE_SPRITE_WAIT_MS))])
+          if (cancelled) return
+        }
+        handModeRef.current = 'holding' // the ball's placement now moves the hand onto it
+        setHandActive(true)
+        setHandPeek(true)
+        if (handSpriteReadyRef.current) setHandFrame(HAND_FRAMES - 1)
+      }
+      const ok = await crumpleRef.current?.arrive()
+      if (cancelled) return
+      if (ok) {
+        // Let go: rested → crumpled releases the hand (the effect below), and the ball
+        // is tossed back and unfolds. (Cleared on unmount with the leave timers.)
+        leaveTimersRef.current.push(setTimeout(() => crumpleRef.current?.restore(), ARRIVE_HOLD_MS))
+      } else {
+        handModeRef.current = 'rest'; setHandActive(false); setHandPeek(false)
+        setArriving(false); setUnderPage(null)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [arriving])
+  // Hand the hiding of the flat page over to notePhase once it has caught up (it
+  // arrives a render later, via onPhaseChange) — so the flat page never flashes.
+  useEffect(() => {
+    if (arriving && notePhase !== 'flat') setArriving(false)
+  }, [arriving, notePhase])
   const leaveTo = (to) => {
     if (leavingToRef.current) return
     leavingToRef.current = to
+    preload(to)
+    setLeaving(to)
     setHandPeek(false)
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || notePhase !== 'flat') {
       finishLeaving()
@@ -435,7 +534,13 @@ export default function Home() {
   })
   useEffect(() => () => {
     leaveTimersRef.current.forEach(clearTimeout)
-    document.body.classList.remove('hs-leaving')
+    const frame = preloadRef.current
+    if (!frame) return
+    // Hand over to the next page: keep the preloaded copy on top until its own frame is in.
+    frame.style.zIndex = '10'
+    const done = () => { frame.remove(); window.removeEventListener(PUB_FRAME_READY, done) }
+    window.addEventListener(PUB_FRAME_READY, done)
+    setTimeout(done, PRELOAD_HANDOFF_MAX_MS)
   }, [])
 
   // Let go as the note is smoothed back out (rested → crumpled), however the restore
@@ -560,7 +665,7 @@ export default function Home() {
       ref={rootRef}
       data-layout="desktop"
       data-shape={shape}
-      className={`home-scene${editMode ? ' editing' : ''}${fontsReady ? ' fonts-ready' : ''}`}
+      className={`home-scene${editMode ? ' editing' : ''}${fontsReady ? ' fonts-ready' : ''}${leaving || underPage ? ' is-leaving' : ''}`}
       onContextMenu={(e) => {
         // Block the right-click "Save image…" menu on the artwork + title so the
         // individual pieces can't be lifted (long-press callout is disabled in CSS).
@@ -574,7 +679,7 @@ export default function Home() {
           the other way, no rules), covering the whole window. Only seen where the page
           doesn't reach — the top/bottom of squarer landscape windows — so no desk
           shows there. It goes with the page when the page is crumpled. */}
-      {notePhase === 'flat' && (
+      {notePhase === 'flat' && !arriving && (
         <img
           className="hs-undersheet"
           src="/images/home/notebook/paper.webp"
@@ -587,7 +692,7 @@ export default function Home() {
           placed in cqw of this group tilts and scales with it as one piece. */}
       <div
         ref={notesRef}
-        className={`hs-notes${sel('notes')}${notePhase === 'flat' ? '' : ' is-crumpled'}`}
+        className={`hs-notes${sel('notes')}${notePhase === 'flat' && !arriving ? '' : ' is-crumpled'}`}
         style={notebookSheetStyle(NB_TILT, shape)}
       >
         {/* Everything printed on the paper lives in this inner box. It has the same
@@ -802,6 +907,15 @@ export default function Home() {
           </button>
         )}
       </div>
+
+      {/* A page drawn under the paper: the one being left for (React pages — see
+          LEAVE_REVEAL), or the one just left while the ball unfolds back (ARRIVE_UNDER). */}
+      {(() => {
+        const path = leaving ? (LEAVE_REVEAL[leaving] && leaving) : underPage
+        if (!path) return null
+        const Page = leaving ? LEAVE_REVEAL[path] : ARRIVE_UNDER[path]
+        return createPortal(<div className="hs-reveal"><Page preview={path} /></div>, document.body)
+      })()}
 
       {!editMode && (
         <CrumpleNote

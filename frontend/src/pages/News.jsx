@@ -1,5 +1,5 @@
 import ComingSoon from '../components/ComingSoon'
 
-export default function News() {
-  return <ComingSoon title="News" bodyClass="news-page" />
+export default function News({ preview }) {
+  return <ComingSoon title="News" bodyClass="news-page" preview={preview} />
 }

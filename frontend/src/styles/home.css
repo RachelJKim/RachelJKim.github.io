@@ -571,15 +571,16 @@ body.home-scene-body {
   color: rgba(194, 51, 77, 0.9);
 }
 
-/* Leaving through the nav (Home.jsx): once the page is crumpled, the home — the desk,
-   the hand and the ball (the crumple overlay is portaled onto <body>) — fades out
-   before the next page opens. */
-body.hs-leaving .home-scene,
-body.hs-leaving .cn {
-  opacity: 0;
-  transition: opacity 0.38s ease;
-  pointer-events: none;
-}
+/* Leaving through the nav (Home.jsx): the desk behind the paper turns see-through, so
+   crumpling the paper reveals the next page — the preloaded Publications frame, or plain
+   white (the other pages' background) — instead of the beige desk. */
+.home-scene.is-leaving { background: transparent; }
+/* The preloaded frame sits at z-index -1, under the body's background — so the body goes
+   see-through and the page (html) shows white where no frame is. */
+html:has(.home-scene.is-leaving) { background: #fff; }
+/* The preview of a React page (Home.jsx LEAVE_REVEAL), under the paper like the frame. */
+.hs-reveal { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+body:has(.home-scene.is-leaving) { background: transparent; transition: none; }
 
 /* Until its fonts have loaded (Home.jsx: fontsReady), the writing on the paper is
    hidden, then fades in — so it never flashes in a fallback face. The paper itself

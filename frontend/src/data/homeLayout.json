@@ -34,8 +34,8 @@
   },
   "contactText": {
     "text": "Email: [luxo@racheljk.me](mailto:luxo@racheljk.me)",
-    "leftCqw": 12.177,
-    "topCqw": 52.567,
+    "leftCqw": 12.362,
+    "topCqw": 52.411,
     "widthCqw": 10.63,
     "size": 60,
     "lineHeight": 55,
@@ -91,8 +91,8 @@
   },
   "note_linkedin": {
     "text": "[LinkedIn](https://www.linkedin.com/in/rachel-kim-925366323/)",
-    "leftCqw": 22.739,
-    "topCqw": 52.227,
+    "leftCqw": 23.009,
+    "topCqw": 52.104,
     "widthCqw": 5.06,
     "size": 60,
     "lineHeight": 55,
@@ -101,8 +101,8 @@
   },
   "note_github": {
     "text": "[GitHub](https://github.com/RachelJKim)",
-    "leftCqw": 27.079,
-    "topCqw": 52.085,
+    "leftCqw": 27.489,
+    "topCqw": 51.961,
     "widthCqw": 4.58,
     "size": 60,
     "lineHeight": 55,
@@ -111,12 +111,12 @@
   },
   "note_scholar": {
     "text": "[Google Scholar](https://scholar.google.com/citations?user=MHj2MAoAAAAJ)",
-    "leftCqw": 31.347,
-    "topCqw": 52.04,
+    "leftCqw": 31.61,
+    "topCqw": 51.918,
     "widthCqw": 7.71,
     "size": 60,
     "lineHeight": 55,
-    "rot": -1,
+    "rot": -0.5,
     "color": "#707070"
   },
   "tablet": {
@@ -142,8 +142,8 @@
     },
     "contactText": {
       "leftCqw": 15.017,
-      "topCqw": 52.063,
-      "rot": -1,
+      "topCqw": 52.053,
+      "rot": -1.5,
       "lineHeight": 60,
       "widthCqw": 11.26,
       "size": 65
@@ -157,25 +157,25 @@
       "topCqw": 21.482
     },
     "note_linkedin": {
-      "leftCqw": 26.662,
-      "topCqw": 51.903,
-      "rot": 0.5,
+      "leftCqw": 26.725,
+      "topCqw": 51.814,
+      "rot": -1.5,
       "lineHeight": 60,
       "widthCqw": 5.34,
       "size": 65
     },
     "note_github": {
-      "leftCqw": 31.421,
-      "topCqw": 51.947,
+      "leftCqw": 31.566,
+      "topCqw": 51.688,
       "rot": 0.5,
       "lineHeight": 60,
       "widthCqw": 4.81,
       "size": 65
     },
     "note_scholar": {
-      "leftCqw": 35.861,
-      "topCqw": 51.821,
-      "rot": 2,
+      "leftCqw": 35.907,
+      "topCqw": 51.607,
+      "rot": 0.5,
       "lineHeight": 60,
       "widthCqw": 8.19,
       "size": 65

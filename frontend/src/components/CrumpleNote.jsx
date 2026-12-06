@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import '../styles/crumple-note.css'
+import { getSnapshot, setSnapshot } from './crumpleSnapshot'
 
 /* CrumpleNote — takes an element that already exists on the page (`sourceRef`),
    rasterises it once, and lets that snapshot crumple into a ball, throw itself
@@ -628,10 +629,15 @@ const CrumpleNote = forwardRef(function CrumpleNote({
       // No backgroundColor: the snapshot keeps the paper's ragged transparent
       // edge, so the flat sheet has no white box around it. The shader fills the
       // margin in with `paper` as it folds instead.
-      const snap = await toCanvas(node, {
-        pixelRatio: Math.min(window.devicePixelRatio, 2) * 1.25,
-      })
-      if (!mountedRef.current || generation !== generationRef.current) return null
+      // Reuse this visit's last snapshot when the note hasn't changed (crumpleSnapshot.js).
+      let snap = getSnapshot(node, snapshotKey)
+      if (!snap) {
+        snap = await toCanvas(node, {
+          pixelRatio: Math.min(window.devicePixelRatio, 2) * 1.25,
+        })
+        if (!mountedRef.current || generation !== generationRef.current) return null
+        setSnapshot(node, snapshotKey, snap)
+      }
 
       let engine = engineRef.current
       if (!engine) {
@@ -734,6 +740,19 @@ const CrumpleNote = forwardRef(function CrumpleNote({
     animationRef.current = requestAnimationFrame(frame)
   }, [enabled, ensureEngine, phase])
 
+  // Start out already crumpled and at rest (no animation) — for coming back to a page
+  // that was crumpled away; restore() then unfolds it. Resolves true once it's there.
+  const arrive = useCallback(async () => {
+    if (!enabled || busyRef.current || phase !== 'flat') return false
+    let engine
+    try { engine = await ensureEngine() } catch { return false }
+    if (!engine || !mountedRef.current) return false
+    engine.layout()
+    engine.setCrumple(1); engine.applyArc(1); engine.render()
+    setPhase('rested')
+    return true
+  }, [enabled, ensureEngine, phase])
+
   const restore = useCallback(() => {
     const engine = engineRef.current
     if (busyRef.current || phase !== 'rested' || !engine) return
@@ -764,7 +783,7 @@ const CrumpleNote = forwardRef(function CrumpleNote({
 
   // `warm` builds the engine (snapshot + WebGL) ahead of a crumple, for callers that
   // animate something of their own first and need the fold to start on cue.
-  useImperativeHandle(ref, () => ({ crumple, restore, phase, warm: ensureEngine }), [crumple, restore, phase, ensureEngine])
+  useImperativeHandle(ref, () => ({ crumple, restore, arrive, phase, warm: ensureEngine }), [crumple, restore, arrive, phase, ensureEngine])
 
   const hoverBall = useCallback((on) => {
     cancelAnimationFrame(hoverAnimationRef.current)

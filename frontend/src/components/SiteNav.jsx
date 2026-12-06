@@ -10,9 +10,11 @@ const PAGES = [
   { to: '/news', label: 'news' },
 ]
 
-export default function SiteNav() {
+// `current` overrides the route (Home's preview of a page, shown while it's still on /).
+export default function SiteNav({ current }) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname: routePath } = useLocation()
+  const pathname = current ?? routePath
 
   return (
     <nav className="pub-nav" aria-label="Site">

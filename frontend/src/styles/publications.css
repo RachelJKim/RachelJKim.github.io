@@ -13,6 +13,13 @@
   border: 0;
 }
 
+/* The new-design pages (and Home) keep the body white under them, so the fade-in
+   between pages (App.jsx .route-fade) goes from white instead of the old site's purple. */
+body:has(.pub-frame-wrap, .coming-soon, .home-scene) {
+  background: #fff;
+  transition: none;
+}
+
 /* Text nav overlaid on the full-screen pages, top-right (pulled in from the edge). */
 .pub-nav {
   position: fixed;

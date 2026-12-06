@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import '../styles/publications.css'
 import SiteNav from '../components/SiteNav'
+import { PUB_FRAME_READY } from '../data/pageHandoff'
 
 /* Publications — the "toilet-paper scroll" page. It's a self-contained static page
    (its own html/body CSS + canvas scroll animation) copied verbatim to
@@ -13,18 +14,22 @@ import SiteNav from '../components/SiteNav'
    (/publications#dobi) over postMessage, so a torn-off sheet is linkable and
    the browser's Back button closes it. The iframe never touches its own
    location — all history lives out here. */
-export default function Publications() {
+// `preview` = Home's copy of this page, drawn under the paper as it unfolds back on
+// arrival: same look, but it leaves <body>, the URL and the handoff event alone.
+export default function Publications({ preview = null }) {
   const frameRef = useRef(null)
   const location = useLocation()
   const navigate = useNavigate()
 
   useEffect(() => {
+    if (preview) return
     document.body.classList.add('publications-page')
     return () => document.body.classList.remove('publications-page')
-  }, [])
+  }, [preview])
 
   /* iframe -> URL: a sheet opened or closed inside the page */
   useEffect(() => {
+    if (preview) return
     const onMessage = (e) => {
       if (e.origin !== window.location.origin) return
       const d = e.data
@@ -40,7 +45,7 @@ export default function Publications() {
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [navigate])
+  }, [navigate, preview])
 
   /* URL -> iframe: deep links and the Back/Forward buttons */
   const tellFrame = () => {
@@ -52,15 +57,15 @@ export default function Publications() {
   useEffect(() => { tellFrame() }, [location])
 
   return (
-    <div className="pub-frame-wrap">
+    <div className="pub-frame-wrap" aria-hidden={preview ? true : undefined} inert={preview ? true : undefined}>
       <iframe
         ref={frameRef}
         className="pub-frame"
         src="/publications-page/index.html"
         title="Publications — Rachel Kim"
-        onLoad={tellFrame}
+        onLoad={() => { if (preview) return; tellFrame(); window.dispatchEvent(new Event(PUB_FRAME_READY)) }}
       />
-      <SiteNav />
+      <SiteNav current={preview ?? undefined} />
     </div>
   )
 }
